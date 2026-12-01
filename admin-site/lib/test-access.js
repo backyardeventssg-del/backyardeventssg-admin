@@ -7,7 +7,7 @@ export const escape = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"
 export function protect(response) {
   const headers = new Headers(response.headers);
   for (const [key,value] of Object.entries({"cache-control":"private, no-store", "x-robots-tag":"noindex, nofollow, noarchive",
-    "x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"no-referrer",
+    "x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"same-origin",
     "content-security-policy":"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"})) headers.set(key,value);
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
@@ -47,9 +47,17 @@ export async function testEnvironment(env, request) {
     NOTIFY_MAIL:"owner@example.invalid",PUBLIC_URL:meta.public_origin,TEST_ADMIN_URL:meta.admin_origin,WAITLIST_ALERTS_ENABLED:"true"};
 }
 export async function gate(request,env) {
-  const url=new URL(request.url), path=safePath(url.pathname+url.search), unsafe=!['GET','HEAD','OPTIONS'].includes(request.method);
-  if(unsafe && request.headers.get("origin")!==url.origin)return Response.json({error:"Open the test website before sending this request."},{status:403});
-  if(url.pathname==="/_test/login" && request.method==="POST") {
+  const url=new URL(request.url), isLogin=url.pathname==="/_test/login";
+  const path=isLogin?"/":safePath(url.pathname+url.search), unsafe=!['GET','HEAD','OPTIONS'].includes(request.method);
+  const origin=request.headers.get("origin"), site=request.headers.get("sec-fetch-site");
+  // Browser privacy policies may suppress Origin on form submissions. In that
+  // case, only the browser's exact same-origin metadata is accepted as fallback.
+  const sameOrigin=origin===url.origin || ((origin===null || origin==="null") && site==="same-origin");
+  if(unsafe && !sameOrigin) {
+    if(isLogin)return loginPage("/","Please open this login page again and enter the test password.",403);
+    return Response.json({error:"Open the test website before sending this request."},{status:403});
+  }
+  if(isLogin && request.method==="POST") {
     const body=new URLSearchParams(new TextDecoder().decode(await readBytes(request,2048))), next=safePath(body.get("next"));
     const attemptId=await sign(env.TEST_SESSION_KEY,"attempt|"+(request.headers.get("cf-connecting-ip")||"unknown"));
     const now=Date.now();
