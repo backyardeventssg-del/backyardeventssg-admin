@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Backyard Events SG admin</title>
 <style>
+[hidden]{display:none!important}
 *{box-sizing:border-box}
 body{margin:0;background:#fbfaf7;color:#181818;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{max-width:1280px;margin:0 auto;padding:20px 32px}
@@ -29,11 +30,11 @@ th{font-size:.8rem;color:#58585f}
 .err{color:#b3261e;font-weight:600}
 dialog{border:0;border-radius:6px;padding:22px;width:min(480px,94vw);max-height:92vh;overflow:auto;background:#fbfaf7;color:#181818}dialog::backdrop{background:rgba(0,0,0,.55)}
 .hint{color:#58585f;font-size:.82rem;margin:4px 0 0}
-.br{display:grid;grid-template-columns:1.3fr 1fr 1fr 1.2fr auto;gap:8px;margin-bottom:8px;align-items:end}
+.tableOption{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:10px;align-items:end;padding:10px 0;border-top:1px solid #eceae2}.tableOption strong{align-self:center}.boothGroup .bar{margin-bottom:10px}
 .thumbs{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .th{width:110px;font-size:.75rem}.th img{width:110px;height:80px;object-fit:cover;border-radius:4px;display:block}
 .th button{width:100%;margin-top:3px;padding:4px}
-@media(max-width:700px){.br{grid-template-columns:1fr 1fr}}
+@media(max-width:700px){.tableOption{grid-template-columns:1fr 1fr}.tableOption strong{grid-column:1 / -1}}
 
 /* sections */
 .tabs{display:flex;gap:6px;margin:18px 0 0;border-bottom:2px solid #e2e0d9;overflow-x:auto}
@@ -93,7 +94,7 @@ table select{min-width:120px}
       <label>Brand category<select id="fbCat" onchange="renderBookings()"></select></label>
       <label>Status<select id="fbStatus" onchange="renderBookings()"></select></label>
       <span class="sp"></span>
-      <button class="g" onclick="checkAll()">Check payments</button><button class="g" onclick="hookLog()">HitPay reports</button><button class="g" onclick="mailTest()">Test email</button><button class="g" onclick="exportCsv()">Download bookings (CSV)</button>
+      <button class="g" onclick="checkAll()">Check payments</button><button class="g" onclick="checkWaitlist()">Process waitlist alerts</button><button class="g" onclick="hookLog()">HitPay reports</button><button class="g" onclick="mailTest()">Test email</button><button class="g" onclick="exportCsv()">Download bookings (CSV)</button>
     </div>
     <p class="hint" id="count" style="margin:0 0 8px"></p>
     <div class="box scroll"><table>
@@ -123,15 +124,15 @@ table select{min-width:120px}
         <label>Starts<input name="start_date" type="date" required></label>
         <label>Ends<input name="end_date" type="date"></label>
         <label>Venue<input name="venue"></label>
-        <label>Total booths available<input name="slots" type="number" min="0" value="20"></label>
+        <label>Total spaces available<input name="slots" type="number" min="0" step="1" value="20"></label>
       </div>
       <label class="chk2" style="font-size:.9rem;margin-top:12px"><input type="checkbox" name="apply"> This market is by application. Vendors apply first, you approve them, then they pay.</label>
       <label style="margin-top:12px">Description<textarea name="description" rows="3" placeholder="What shoppers and vendors can expect"></textarea></label>
 
-      <h3>Booth pricing and dimensions</h3>
+      <h3>Booth types</h3>
       <div id="booths"></div>
       <button type="button" class="g" onclick="addBooth()">+ Add a booth type</button>
-      <p class="hint">Bookings are for a weekend or a full week. Example: Standard, 2m x 1m, weekend 260, full week 480. Leave a price empty if you don't offer that length for the booth.</p>
+      <p class="hint">Each booth type has Half table, Full table and Empty space. Add prices for the options you offer.</p>
 
       <label style="margin-top:16px">What's included<textarea name="includes" rows="4" placeholder="One item per line, e.g.&#10;1 table and 2 chairs&#10;Power point&#10;Event promotion on our social media"></textarea></label>
 
@@ -273,17 +274,18 @@ table select{min-width:120px}
   </form>
 </dialog>
 
+<script src="/booth-options.js"></script>
 <script>
 var CATS=["Food & beverage","Jewellery & accessories","Fashion & apparel","Art & prints","Home & living","Beauty & wellness","Plants & florals","Kids & toys","Stationery & crafts","Zero-waste & sustainable","Other"];
 var STAT=["New","Applied","Waitlist","Approved","Contacted","Paid","Declined","Cancelled"];
 var PW=sessionStorage.getItem("pw")||"",$=function(s){return document.querySelector(s)},bk=[],evs=[],cts=[],shp=[],editing=null,editingC=null,imgs=[],tab="bookings";
-function esc(s){var d=document.createElement("div");d.textContent=s==null?"":s;return d.innerHTML}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
 function q(v){return esc(v||"").replace(/"/g,"&quot;")}
 function digits(p){return String(p||"").replace(/\D/g,"")}
 function waNum(p){var n=digits(p);return n.length===8?"65"+n:n}
 function soc(v){v=String(v).trim();var u=/^https?:\/\//i.test(v)?v:(/^(www\.|instagram\.com|facebook\.com|fb\.com|m\.facebook\.com)/i.test(v)?"https://"+v:"");
   return u?'<a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Social profile</a>':esc(v)}
-function imgUrl(k){return"/api/img/"+k}
+function imgUrl(k){return"/api/img/"+encodeURIComponent(String(k||""))}
 function opts(list,sel,first){return(first?'<option value="">'+first+'</option>':'')+list.map(function(x){return'<option'+(x===sel?' selected':'')+'>'+esc(x)+'</option>'}).join("")}
 async function api(path,method,body){
   var r=await fetch("/api/"+path,{method:method||"GET",headers:{authorization:"Bearer "+PW,"content-type":"application/json"},body:body?JSON.stringify(body):undefined});
@@ -320,6 +322,9 @@ function fillFilter(sel,pairs,first){
 }
 
 /* ---------- bookings ---------- */
+function deleteControl(b){
+  return b.can_delete?'<button class="g sm" onclick="delB('+b.id+')">Delete</button>':'<span class="hint" style="display:block;white-space:normal;max-width:210px">'+esc(b.delete_reason||"Payment record kept")+'</span>';
+}
 function renderBookings(){
   var fe=$("#fbEvent").value,fc=$("#fbCat").value,fs=$("#fbStatus").value;
   var list=bk.filter(function(b){return(!fe||String(b.event_id)===fe)&&(!fc||b.category===fc)&&(!fs||b.status===fs)});
@@ -328,13 +333,27 @@ function renderBookings(){
     var msg=b.status==="Applied"?"Hi "+b.name+", thanks for applying for a booth at "+(b.event_title||"our event")+" with Backyard Events SG! ":b.status==="Waitlist"?"Hi "+b.name+", thanks for joining the waitlist for "+(b.event_title||"our event")+" with Backyard Events SG. ":"Hi "+b.name+", thank you for your booking request for "+b.qty+" booth(s)"+(b.booth_type?" ("+b.booth_type+")":"")+(b.duration?", "+b.duration.toLowerCase():"")+" at "+(b.event_title||"our event")+" with Backyard Events SG! "+(b.total?"The total is $"+b.total+". ":"");
     return'<tr><td>'+esc((b.created_at||"").slice(0,16))+'</td><td>'+esc(b.event_title)+(b.booth_type||b.duration?'<br><small>'+esc([b.booth_type,b.duration].filter(Boolean).join(', '))+'</small>':'')+'</td><td><b>'+esc(b.name)+'</b><br>'+esc(b.business)+(b.category?'<br><span class="tag">'+esc(b.category)+'</span>':'')+(b.note?'<br><i>'+esc(b.note)+'</i>':'')+(b.terms_at?'<br><small>Terms accepted '+esc(b.terms_at.slice(0,10))+'</small>':'')+'</td><td>'+esc(b.phone)+'<br>'+esc(b.email)+(b.social?'<br>'+soc(b.social):'')+'</td><td>'+b.qty+(b.total?'<br><small>$'+b.total+'</small>':'')+'</td>'+
     '<td><select class="s-'+b.status+'" onchange="setSt('+b.id+',this.value)">'+opts(STAT,b.status)+'</select>'+(b.business&&(b.status==="Approved"||b.status==="Paid")?'<label class="chk2"><input type="checkbox" '+(b.show_public?'checked ':'')+'onchange="setShow('+b.id+',this.checked)">Show on event page</label>':'')+'</td>'+
-    '<td style="white-space:nowrap"><a class="b wa sm" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a> <button class="g sm" onclick="pay('+b.id+')">'+(b.pay_url?'Payment link':'Create payment link')+'</button> <button class="g sm" onclick="delB('+b.id+')">Delete</button></td></tr>'}).join("")||'<tr><td colspan="7">'+(bk.length?'No bookings match these filters.':'No bookings yet.')+'</td></tr>';
+    '<td style="white-space:nowrap"><a class="b wa sm" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a> <button class="g sm" onclick="pay('+b.id+')">'+(b.pay_url?'Payment link':'Create payment link')+'</button> '+deleteControl(b)+'</td></tr>'}).join("")||'<tr><td colspan="7">'+(bk.length?'No bookings match these filters.':'No bookings yet.')+'</td></tr>';
 }
-async function setShow(id,v){await api("bookings/"+id,"PATCH",{show_public:v});load()}
-async function checkAll(){$("#count").textContent="Asking HitPay...";try{var r=await api("payments/check","POST",{});$("#count").textContent="Checked "+r.checked+" payment link"+(r.checked===1?"":"s")+". "+r.paid+" newly paid.";load()}catch(e){$("#count").textContent=e.message}}
+async function checkWaitlist(){
+  var eventId=Number($("#fbEvent").value);if(!eventId){alert("Choose an event in the Event filter first.");return}
+  var after=0,sent=0,failed=0,review=0;
+  try{do{var r=await api("waitlist/notify","POST",{event_id:eventId,after:after});if(!r.enabled){alert("Waitlist email alerts are not enabled or mail settings are incomplete.");return}sent+=r.sent;failed+=r.failed;review+=r.review;after=r.next}while(after);
+    $("#count").textContent=sent+" alert(s) accepted by the email provider; "+failed+" failed; "+review+" need review. No booking was automatically approved.";
+  }catch(e){alert(e.message)}
+}
+function waitlistFeedback(result){if(result&&result.waitlist&&(result.waitlist.failed||result.waitlist.pending||result.waitlist.review))alert("Your change was saved. Some waitlist alerts need attention. Choose the event and use Process waitlist alerts.")}
+async function setShow(id,v){try{await api("bookings/"+id,"PATCH",{show_public:v})}catch(e){alert(e.message)}await load()}
+async function checkAll(){
+  $("#count").textContent="Asking HitPay...";
+  try{var after=0,checked=0,paid=0,review=0,failed=[];
+    do{var r=await api("payments/check","POST",{after:after});checked+=r.checked;paid+=r.paid;review+=r.review;failed=failed.concat(r.failed);after=r.next}while(after);
+    await load();$("#count").textContent="Checked "+checked+" links. "+paid+" newly confirmed, "+review+" need review, "+failed.length+" could not be checked.";
+  }catch(e){$("#count").textContent=e.message}
+}
 async function backup(){try{var r=await fetch("/api/backup",{headers:{authorization:"Bearer "+PW}});if(!r.ok)throw new Error("Backup failed");var a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download="backyardeventssg-backup-"+todayIso()+".json";a.click()}catch(e){alert(e.message)}}
-async function setSt(id,s){await api("bookings/"+id,"PATCH",{status:s});load()}
-async function delB(id){if(confirm("Delete this booking for good?")){await api("bookings/"+id,"DELETE");load()}}
+async function setSt(id,s){try{waitlistFeedback(await api("bookings/"+id,"PATCH",{status:s}))}catch(e){alert(e.message)}await load()}
+async function delB(id){if(confirm("Delete this booking for good?")){try{waitlistFeedback(await api("bookings/"+id,"DELETE"))}catch(e){alert(e.message)}await load()}}
 
 /* ---------- email test ---------- */
 async function mailTest(){
@@ -347,29 +366,31 @@ async function mailTest(){
 async function hookLog(){
   var d=$("#payDlg"),box=$("#payBody");box.innerHTML="<p>Loading...</p>";if(!d.open)d.showModal();
   try{var l=await api("hooklog");
-    box.innerHTML='<h2 style="margin-top:0">Reports from HitPay</h2><p class="hint">Every time HitPay tells the website about a payment, it shows here (newest first). If nothing is listed after a payment, HitPay is not reaching the site.</p>'+
+    box.innerHTML='<h2 style="margin-top:0">Reports from HitPay</h2><p class="hint">Verified payment notices and email results appear here. Review items stay listed until resolved. No recent notice does not by itself mean that a payment failed.</p>'+
     (l.length?l.map(function(x){return '<div style="border-top:1px solid #ddd;padding:8px 0"><b>'+esc(x.at.replace("T"," ").slice(0,19))+' UTC</b> ('+esc(x.kind)+')<br>'+esc(x.result)+'<br><small style="word-break:break-all;color:#666">'+esc(x.body||"")+'</small></div>'}).join(""):'<p><b>Nothing received yet.</b></p>')+
     '<p><button class="g" onclick="$(\'#payDlg\').close()">Close</button></p>'}
   catch(e){box.innerHTML='<p class="err">'+esc(e.message)+'</p><p><button class="g" onclick="$(\'#payDlg\').close()">Close</button></p>'}
 }
 /* ---------- payment link ---------- */
 async function pay(id,regen){
+  var existing=bk.find(function(b){return b.id===id});
+  if(!regen&&existing&&existing.status==="Paid"&&existing.pay_url){showPay(id,existing.pay_url);if(!$("#payDlg").open)$("#payDlg").showModal();return}
   var d=$("#payDlg"),box=$("#payBody");box.innerHTML="<p>Creating the payment link...</p>";if(!d.open)d.showModal();
   try{var r=await api("bookings/"+id+"/pay","POST",{regenerate:!!regen});showPay(id,r.url);load()}
   catch(e){box.innerHTML='<h2 style="margin-top:0">Couldn\'t create the link</h2><p class="err">'+esc(e.message)+'</p><p><button class="g" onclick="$(\'#payDlg\').close()">Close</button></p>'}
 }
 function showPay(id,url,note){
   var b=bk.find(function(x){return x.id===id})||{};
-  var msg="Hi "+b.name+", your booking for "+(b.event_title||"our event")+" ("+[b.booth_type,b.duration].filter(Boolean).join(", ")+") is confirmed with Backyard Events SG. The total is $"+b.total+". Please pay securely by PayNow here. The page shows a QR code with the exact amount: "+url;
+  var msg="Hi "+b.name+", your booking for "+(b.event_title||"our event")+" ("+[b.booth_type,b.duration].filter(Boolean).join(", ")+") is reserved pending payment with Backyard Events SG. The total is $"+b.total+". Please pay securely by PayNow here. The page shows a QR code with the exact amount: "+url;
   $("#payBody").innerHTML='<h2 style="margin-top:0">Payment link</h2><p><b>'+esc(b.name)+'</b><br>'+esc(b.event_title)+'<br>'+esc([b.booth_type,b.duration].filter(Boolean).join(", "))+', '+b.qty+' booth(s)<br><b>$'+b.total+'</b> by PayNow</p>'+
    '<input id="payUrl" readonly value="'+esc(url)+'" onclick="this.select()">'+
    '<p style="display:flex;gap:8px;flex-wrap:wrap"><a class="b wa" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent(msg)+'">Send on WhatsApp</a><button class="g" onclick="navigator.clipboard.writeText($(\'#payUrl\').value);this.textContent=\'Copied\'">Copy link</button><a class="b g" target="_blank" rel="noopener" href="'+esc(url)+'">Open page</a></p>'+
    '<p id="payNote" class="hint">'+(note||"The vendor opens the link and scans the PayNow QR with their banking app.")+'</p>'+
-   '<p style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="checkPay('+id+')">Check if paid</button><button class="g" onclick="if(confirm(\'Make a new link? The old one will stop being the one on file.\'))pay('+id+',true)">Make a new link</button><button class="g" onclick="$(\'#payDlg\').close()">Close</button></p>';
+   '<p style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="checkPay('+id+')">Check if paid</button><button class="g" onclick="if(confirm(\'Create a replacement? The old link must be cancelled or expired in HitPay first.\'))pay('+id+',true)">Make a new link</button><button class="g" onclick="$(\'#payDlg\').close()">Close</button></p>';
 }
 async function checkPay(id){
   $("#payNote").textContent="Checking...";
-  try{var r=await api("bookings/"+id+"/pay");$("#payNote").textContent=r.paid?"Paid. The booking is now marked Paid.":"Not paid yet (HitPay status: "+r.status+").";load()}
+  try{var r=await api("bookings/"+id+"/pay");$("#payNote").textContent=r.confirmed?"Paid. Your booth is confirmed.":r.review?"Payment received, but the booking needs review. Check HitPay reports before confirming a booth.":"Not paid yet (HitPay status: "+r.status+").";load()}
   catch(e){$("#payNote").textContent=e.message}
 }
 
@@ -382,7 +403,7 @@ function renderEvents(){
     var n=bk.filter(function(b){return b.event_id===e.id&&b.status!=="Cancelled"}).length,pct=e.slots?Math.min(100,Math.round(e.booked/e.slots*100)):0;
     return'<div class="ev"><h3>'+esc(e.title)+'</h3><p>'+esc(e.start_date)+' to '+esc(e.end_date)+'<br>'+esc(e.venue)+'</p><p><span class="tag">'+esc(e.kind)+'</span> '+(e.theme?'<span class="tag" style="background:#ff9fd5">'+esc(e.theme)+'</span> ':'')+(e.apply?'<span class="tag" style="background:#d3a4f2">By application</span>':'')+'</p>'+
     (e.slots?'<div class="meter"><div style="width:'+pct+'%"></div></div><p>'+e.booked+' of '+e.slots+' booths booked</p>':'')+
-    '<p>'+n+' booking request'+(n===1?'':'s')+' &middot; '+e.booths.length+' booth type'+(e.booths.length===1?'':'s')+' &middot; '+e.images.length+' photo'+(e.images.length===1?'':'s')+'</p>'+
+    '<p>'+n+' booking request'+(n===1?'':'s')+' &middot; '+e.booths.length+' table option'+(e.booths.length===1?'':'s')+' &middot; '+e.images.length+' photo'+(e.images.length===1?'':'s')+'</p>'+
     '<div class="act"><button class="sm" onclick="viewBookings('+e.id+')">View bookings</button><button class="g sm" onclick="editEv('+e.id+')">Edit</button>'+(e.pack_token?'<button class="g sm" onclick="copyPack('+e.id+',this)">Copy vendor info link</button>':'')+'<button class="g sm" onclick="msgEvent('+e.id+')">Message vendors</button><button class="g sm" onclick="delEv('+e.id+')">Delete</button></div></div>'}).join("")||'<p class="hint">'+(evs.length?'No events in this view.':'No events yet. Press "Add an event" to create your first one.')+'</p>';
 }
 function copyPack(id,btn){
@@ -390,13 +411,28 @@ function copyPack(id,btn){
   if(!base){alert("Add your public website address under Site content first (for example https://backyardeventssg.pages.dev).");show("site");return}
   navigator.clipboard.writeText(base+"/#/pack/"+id+"?t="+e.pack_token);btn.textContent="Copied. Paste it into WhatsApp"}
 function viewBookings(id){$("#fbEvent").value=String(id);$("#fbCat").value="";$("#fbStatus").value="";renderBookings();show("bookings")}
-async function delEv(id){if(confirm("Delete this event and its photos? Its bookings stay in the list.")){await api("events/"+id,"DELETE");load()}}
+async function delEv(id){if(confirm("Delete this event? Events with bookings must be kept for your records. Uploaded photos will be kept.")){try{await api("events/"+id,"DELETE");await load()}catch(e){alert(e.message)}}}
 
 /* ---------- add / edit event ---------- */
-function addBooth(b){b=b||{};
-  var d=document.createElement("div");d.className="br";
-  d.innerHTML='<label>Booth name<input class="bn" value="'+q(b.name)+'" placeholder="Standard"></label><label>Size<input class="bs" value="'+q(b.size)+'" placeholder="2m x 1m"></label><label>Weekend price (S$)<input class="bw" type="number" min="0" value="'+(b.weekend||"")+'"></label><label>Full week price (S$)<input class="bk" type="number" min="0" value="'+(b.week||"")+'"></label><button type="button" class="g" onclick="this.parentNode.remove()">Remove</button>';
-  $("#booths").appendChild(d)}
+function addBooth(g){
+  g=g||{name:"",options:{}};
+  var d=document.createElement("div");d.className="boothGroup box";d.originalName=g.name;
+  d.innerHTML='<div class="bar"><label>Booth type name<input class="groupName" maxlength="40" value="'+q(g.name)+'" placeholder="e.g. Standard or Premium"></label><button type="button" class="g sm" onclick="this.closest(\'.boothGroup\').remove()">Remove booth type</button></div>';
+  BoothOptions.labels.forEach(function(option){
+    var b=g.options[option]||{},row=document.createElement("div");row.className="tableOption";row.optionName=option;row.savedOption=b;
+    row.innerHTML='<strong>'+esc(option)+'</strong><label>Size<input class="bs" maxlength="40" value="'+q(b.size)+'" placeholder="Optional"></label><label>Weekend (S$)<input class="bw" type="number" min="0" step="0.01" value="'+q(b.weekend||"")+'"></label><label>Full week (S$)<input class="bk" type="number" min="0" step="0.01" value="'+q(b.week||"")+'"></label>';
+    d.appendChild(row);
+  });
+  $("#booths").appendChild(d);
+}
+function collectBooths(){
+  return BoothOptions.flatten([].map.call(document.querySelectorAll(".boothGroup"),function(g){
+    var options={};[].forEach.call(g.querySelectorAll(".tableOption"),function(row){
+      options[row.optionName]=Object.assign({},row.savedOption,{size:row.querySelector(".bs").value.trim(),weekend:Number(row.querySelector(".bw").value)||0,week:Number(row.querySelector(".bk").value)||0});
+    });
+    return {name:g.querySelector(".groupName").value,originalName:g.originalName,options:options};
+  }));
+}
 function renderThumbs(){
   $("#thumbs").innerHTML=imgs.map(function(i,n){return'<div class="th"><img src="'+imgUrl(i.key)+'" alt=""><span>'+(i.kind==="layout"?"Floor plan":"Space")+'</span><button type="button" class="g" onclick="imgs.splice('+n+',1);renderThumbs()">Remove</button></div>'}).join("")||'<span class="hint">None yet.</span>'}
 function resetForm(){editing=null;imgs=[];$("#ef").reset();$("#booths").innerHTML="";addBooth();renderThumbs();$("#formTitle").textContent="Add an event";$("#tabNew").textContent="Add an event";$("#saveBtn").textContent="Publish event";$("#ferr").textContent=""}
@@ -404,7 +440,7 @@ function newEvent(){resetForm();show("new")}
 function editEv(id){
   var e=evs.find(function(x){return x.id===id});if(!e)return;resetForm();editing=id;
   var f=$("#ef");["title","theme","kind","start_date","end_date","venue","slots","description","includes","pack"].forEach(function(k){f.elements[k].value=e[k]==null?"":e[k]});f.elements.apply.checked=!!e.apply;
-  $("#booths").innerHTML="";(e.booths.length?e.booths:[{}]).forEach(addBooth);imgs=e.images.slice();renderThumbs();
+  $("#booths").innerHTML="";(e.booths.length?BoothOptions.group(e.booths):[{name:"",options:{}}]).forEach(addBooth);imgs=e.images.slice();renderThumbs();
   $("#formTitle").textContent="Edit event";$("#tabNew").textContent="Edit event";$("#saveBtn").textContent="Save changes";show("new")}
 async function shrink(f){
   if(!/^image\/(jpeg|png|webp)$/.test(f.type))throw new Error("Please use JPG, PNG or WebP photos.");
@@ -420,11 +456,11 @@ async function saveEv(ev){
     var added=[];
     for(var pair of [["#spaceFiles","space"],["#layoutFiles","layout"]])
       for(var file of $(pair[0]).files)added.push({key:await upload(await shrink(file)),kind:pair[1]});
-    var booths=[].map.call(document.querySelectorAll(".br"),function(r){return{name:r.querySelector(".bn").value.trim(),size:r.querySelector(".bs").value.trim(),weekend:+r.querySelector(".bw").value||0,week:+r.querySelector(".bk").value||0}}).filter(function(b){return b.name});
+    var booths=collectBooths();
     if(!booths.length)throw new Error("Add at least one booth type so vendors can see the price upfront.");
-    if(booths.some(function(b){return !b.weekend&&!b.week}))throw new Error("Every booth type needs a weekend price, a full week price, or both.");
-    var o=Object.fromEntries(new FormData(f).entries());o.booths=booths;o.images=imgs.concat(added);
-    await api(editing?"events/"+editing:"events",editing?"PUT":"POST",o);
+    if(booths.some(function(b){return !b.weekend&&!b.week}))throw new Error("Add a price for each offered table option.");
+    var o=Object.fromEntries(new FormData(f).entries());o.booths=booths;o.images=imgs.concat(added);o.apply=f.elements.apply.checked;
+    waitlistFeedback(await api(editing?"events/"+editing:"events",editing?"PUT":"POST",o));
     resetForm();await load();show("events");
   }catch(e){$("#ferr").textContent=e.message}
   btn.disabled=false;btn.textContent=editing?"Save changes":"Publish event";
@@ -576,7 +612,7 @@ async function importContacts(){
   for(var c of add)await api("contacts","POST",c);load();
 }
 function csv(rows,name){
-  var t=rows.map(function(r){return r.map(function(c){return'"'+String(c==null?"":c).replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  var t=rows.map(function(r){return r.map(function(c){var s=String(c==null?"":c);if(typeof c!=="number"&&/^[\s\uFEFF]*[=+\-@＝＋－＠]/.test(s))s="\t"+s.trimStart();return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=name;a.click()}
 function exportContacts(){csv([["Name","Brand","Brand category","Phone","Email","Instagram / Facebook","Notes"]].concat(cts.map(function(c){return[c.name,c.business,c.category,c.phone,c.email,c.social,c.notes]})),"contacts.csv")}
 function exportCsv(){csv([["Received","Event","Booth type","Booking length","Total (S$)","Name","Business","Brand category","Phone","Email","Instagram / Facebook","Booths","Note","Status"]].concat(bk.map(function(b){return[b.created_at,b.event_title,b.booth_type,b.duration,b.total,b.name,b.business,b.category,b.phone,b.email,b.social,b.qty,b.note,b.status]})),"bookings.csv")}
@@ -584,5 +620,6 @@ function exportCsv(){csv([["Received","Event","Booth type","Booking length","Tot
 renderThumbs();
 if(PW)api("ping").then(start).catch(function(){sessionStorage.removeItem("pw")});
 </script>
-</body>
+<aside style="position:fixed;bottom:8px;left:8px;z-index:99999;background:#171717;color:white;padding:8px 12px;border-radius:8px;font:14px system-ui;max-width:90vw">TEST COPY - sample details only. <a href="/_test/guide" style="color:#c5e7ff">Test guide and messages</a></aside>
+<script>document.addEventListener('click',function(e){const a=e.target.closest('a');if(!a)return;try{const u=new URL(a.href,location.href);if(u.hostname==='wa.me'||u.protocol==='mailto:'){e.preventDefault();e.stopImmediatePropagation();alert('Test only. No message was sent.\n\n'+(u.searchParams.get('text')||'This opens a contact conversation on the live website.'))}}catch(x){}},true);</script></body>
 </html>

@@ -1,15 +1,4 @@
--- If you already ran an older version of this file, run these two lines first
--- to start fresh (this deletes existing events and bookings):
--- DROP TABLE IF EXISTS bookings;
--- DROP TABLE IF EXISTS events;
--- Or, to keep existing data and only add the new Instagram/Facebook column:
--- ALTER TABLE bookings ADD COLUMN social TEXT DEFAULT '';
--- ALTER TABLE bookings ADD COLUMN pay_id TEXT DEFAULT '';
--- ALTER TABLE bookings ADD COLUMN pay_url TEXT DEFAULT '';
--- ALTER TABLE bookings ADD COLUMN category TEXT DEFAULT '';
--- (the contacts table below is new: run its CREATE TABLE statement on its own)
--- Already have a live database from before the vendor line-up, terms, waitlist and shopper list were added?
--- Run upgrade.sql instead of anything above.
+-- For a new, empty database. For existing databases, review additive migrations; do not drop tables.
 
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -19,7 +8,7 @@ CREATE TABLE IF NOT EXISTS events (
   start_date TEXT NOT NULL,     -- YYYY-MM-DD
   end_date TEXT NOT NULL,
   venue TEXT DEFAULT '',
-  slots INTEGER DEFAULT 0,      -- total booths available, 0 = don't show a count
+  slots INTEGER DEFAULT 0,      -- total booths available; 0 means unlimited
   description TEXT DEFAULT '',
   booths TEXT DEFAULT '[]',     -- JSON: [{name, size, weekend, week}] prices in S$, 0 = not offered
   includes TEXT DEFAULT '',     -- what's provided, one item per line
@@ -79,3 +68,10 @@ CREATE TABLE IF NOT EXISTS subscribers (
   phone TEXT NOT NULL UNIQUE,   -- digits only, with country code
   created_at TEXT DEFAULT (datetime('now'))
 );
+
+-- Additive and repeatable. Run against the isolated test database first.
+-- Existing records are retained. A duplicate payment ID must be reviewed before applying the unique index.
+CREATE INDEX IF NOT EXISTS bookings_event_status_qty ON bookings(event_id,status,qty);
+CREATE UNIQUE INDEX IF NOT EXISTS bookings_payment_request ON bookings(pay_id) WHERE pay_id IS NOT NULL AND pay_id != '';
+CREATE INDEX IF NOT EXISTS contacts_normalized_email ON contacts(lower(trim(email)));
+CREATE INDEX IF NOT EXISTS events_start_date ON events(start_date);

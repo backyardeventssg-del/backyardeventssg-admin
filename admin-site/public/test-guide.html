@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Backyard Events test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f1;color:#222;font:16px/1.55 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:28px 20px 60px}h1{font-size:32px;margin:0 0 8px}h2{font-size:21px;margin:0 0 12px}h3{font-size:17px;margin:0 0 8px}p{margin:8px 0}section,.panel{background:#fff;border:1px solid #dedbd3;border-radius:10px;padding:20px;margin:18px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.grid>section{margin:0}a,button{font:600 15px system-ui}a{color:#604293}a.btn,button{display:inline-block;padding:11px 15px;margin:5px 6px 5px 0;border:0;border-radius:6px;background:#61428c;color:white;cursor:pointer;text-decoration:none}.secondary{background:#ebe7f1!important;color:#30263e!important}button:disabled{opacity:.5;cursor:wait}.hint{font-size:14px;color:#64605c}.status{padding:12px;border-radius:7px;background:#f4f1f8;min-height:47px}.ok{color:#16643d}.error{color:#a82e28}.count{font-size:24px;font-weight:700}li{margin:7px 0}ol,ul{padding-left:22px}details{margin-top:12px}summary{cursor:pointer;font-weight:600}.mail{border-top:1px solid #e5e1d9;padding:12px 0}.mail p{white-space:pre-wrap;font-size:14px}.rows{list-style:none;padding:0}.rows li{padding:9px 0;border-bottom:1px solid #eee;display:flex;gap:20px;justify-content:space-between}code{background:#eee9f3;padding:3px 6px;border-radius:4px}table{border-collapse:collapse;width:100%}th,td{padding:10px;text-align:left;border-bottom:1px solid #e5e1d9;font-size:14px}.scroll{overflow:auto}[hidden]{display:none!important}@media(max-width:650px){.grid{grid-template-columns:1fr}main{padding:20px 12px}section{padding:16px}.rows li{display:block}}
+</style></head><body><main>
+<h1>Backyard Events test</h1>
+<p>Try the changes here before adding them to the live website.</p>
+<p class="hint">Use made-up details only. Emails, WhatsApp messages and payments are simulated. Test records are shared with the other testers.</p>
+<p><a class="btn" data-port="1" target="_blank" rel="noopener">Open website</a><a class="btn secondary" data-port="2" target="_blank" rel="noopener">Open admin</a></p>
+<p>Admin password: <code>backyard-test</code></p>
+
+<div class="grid"><section><h2>Changes</h2><ol>
+<li>Each booth type has <b>Half table, Full table and Empty space</b>.</li>
+<li>Choose <b>Full table + 2 booths</b> for two tables.</li>
+<li>Full events suggest other events with space.</li>
+<li>A waitlist email can be sent when space opens.</li>
+</ol></section><section><h2>Fixes</h2><ol>
+<li>Cannot approve more booths than the event allows.</li>
+<li>Payment must match the booking amount.</li>
+<li>Paid bookings and payment links stay in the records.</li>
+<li>Repeated notices do not send duplicate confirmations.</li>
+</ol><p class="hint"><b>Full and Waitlist already existed.</b> The checks and email alerts were improved.</p></section></div>
+
+<section><h2>1. Try booking a booth</h2>
+<p>Choose a booth type, then Half table, Full table or Empty space. Enter the <b>Number of booths you want</b>.</p>
+<a class="btn" data-port="1" data-path="/#/event/4" target="_blank" rel="noopener">Open sample booth options</a>
+<p class="hint">Sample weekend prices: Half table $50, Full table $100, Empty space $70. Full table with quantity 2 totals $200.</p>
+</section>
+
+<section><h2>2. Try the waitlist email</h2>
+<p>Click these buttons in order. They use the same booking actions as the admin.</p>
+<button data-action="cancel">1. Cancel sample booking</button>
+<button class="secondary" data-action="check">2. Check for duplicates</button>
+<button class="secondary" data-action="approve">3. Approve waiting vendor</button>
+<p class="status" id="waitResult" role="status">Start by cancelling the sample booking to free one space.</p>
+<div class="grid"><div><h3>Email received (test)</h3><p class="count" id="emailState">None yet</p><p class="hint">Expect 1 availability email. Repeating the check should keep it at 1.</p></div>
+<div><h3>Waiting vendor</h3><p class="count" id="waitState">Waitlist</p><p class="hint">Stays Waitlist after the email. Changes to Approved only after step 3.</p></div></div>
+<details><summary>See the email</summary><div id="waitMail">No availability email yet.</div></details>
+<details><summary>How to test this in admin</summary><ol><li>Open admin, then <b>Bookings</b>.</li><li>Find <b>Reserved Test Booth</b>. Change its status to <b>Cancelled</b>.</li><li>Return here. The email count should become 1; <b>Waitlisted Test Booth</b> stays Waitlist.</li><li>In admin, choose <b>Test Market - Last Booth</b> in the Event filter and press <b>Process waitlist alerts</b>. No second availability email should appear.</li><li>Change <b>Waitlisted Test Booth</b> to <b>Approved</b>. It can now take the free space.</li></ol></details>
+</section>
+
+<section><h2>3. Try payment received</h2>
+<p>Complete a sample $100 payment, then repeat it to check that no extra confirmation email is added.</p>
+<button id="pay">Complete test payment</button><button id="payAgain" class="secondary">Repeat payment notice</button>
+<p class="status" id="payResult" role="status">No real money will be collected.</p>
+<div class="grid"><div><h3>Payment received (test)</h3><p class="count" id="payState">Not yet</p></div><div><h3>Payment emails (test)</h3><p class="count" id="payMailCount">0</p><p class="hint">Expect 2: one for the vendor, one for the organiser.</p></div></div>
+<details><summary>See payment emails</summary><div id="paymentMail"></div></details>
+</section>
+
+<section><h2>4. Check what can be deleted</h2><ul>
+<li><b>Unpaid booking with no payment link or pending payment request:</b> can be deleted.</li>
+<li><b>Paid booking or booking with a payment link:</b> kept for tracking.</li>
+<li><b>Event with no bookings:</b> can be deleted. Events with bookings stay in the records.</li>
+</ul><p class="hint">To clear everything in this test copy, use Reset sample data below.</p></section>
+
+<details class="panel"><summary>All test emails</summary><div id="allMail"></div></details>
+<details class="panel"><summary>See current test bookings</summary><ul id="records" class="rows"></ul></details>
+<p><button id="reset" class="secondary">Reset sample data</button><button id="refresh" class="secondary">Refresh results</button></p><p id="feedback" role="status"></p>
+<p class="hint">Nothing here changes the live website. Real email delivery, payment-provider checks and production configuration checks are still needed before release.</p>
+<script>
+const origins={1:'__PUBLIC_URL__',2:'__ADMIN_URL__'},$=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.querySelectorAll('[data-port]').forEach(a=>a.href=origins[Number(a.dataset.port)]+(a.dataset.path||'/'));
+async function request(path,body){const r=await fetch('/_test/control/'+path,body===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok||j.http>=400)throw Error(j.error||j.body?.error||'The test action could not complete. Reset sample data and try again.');return j}
+function emails(rows){return rows.length?rows.map(m=>'<div class="mail"><b>'+esc(m.subject)+'</b><p>'+esc(m.text||'')+'</p></div>').join(''):'No email yet.'}
+async function refresh(){const s=(await request('state')).updated,wait=s.mail.filter(m=>m.subject.startsWith('Space may be available')),paid=s.mail.filter(m=>m.subject.startsWith('Payment received:'));
+$('#emailState').textContent=wait.length?wait.length+' email'+(wait.length===1?'':'s'):'None yet';$('#waitState').textContent=s.bookings.find(b=>b.id===2)?.status||'Sample booking removed';$('#waitMail').innerHTML=emails(wait);
+$('#payState').textContent=s.bookings.find(b=>b.id===3)?.status==='Paid'?'$100 received':'Not yet';$('#payMailCount').textContent=paid.length;$('#paymentMail').innerHTML=emails(paid);
+$('#allMail').innerHTML=emails(s.mail);
+$('#records').innerHTML=s.bookings.map(b=>'<li><span>'+esc(b.business)+'</span><b>'+esc(b.status)+'</b></li>').join('');}
+async function action(button,fn){button.disabled=true;$('#feedback').textContent='';$('#feedback').className='';try{await fn();await refresh()}catch(e){$('#feedback').textContent=e.message;$('#feedback').className='error'}finally{button.disabled=false}}
+document.querySelectorAll('[data-action]').forEach(button=>button.onclick=()=>action(button,async()=>{const kind=button.dataset.action,r=await request('waitlist',{action:kind});$('#waitResult').textContent=kind==='cancel'?'Sample booking cancelled. Check the email count below.':kind==='check'?(r.body.sent||0)+' new availability emails. The original email is kept.':'Waiting vendor approved. The free space is now reserved.';}));
+async function pay(button){return action(button,async()=>{await request('complete',{version:'updated',id:'sample-pending'});$('#payResult').textContent='Test payment checked. Repeating this notice should keep the email count at 2.'})}
+$('#pay').onclick=function(){pay(this)};$('#payAgain').onclick=function(){pay(this)};
+$('#refresh').onclick=function(){action(this,async()=>{$('#feedback').textContent='Results refreshed.';$('#feedback').className=''})};
+$('#reset').onclick=function(){if(!confirm('Reset sample data for everyone testing this copy?'))return;action(this,async()=>{await request('reset',{});$('#waitResult').textContent='Start by cancelling the sample booking to free one space.';$('#payResult').textContent='No real money will be collected.';$('#feedback').textContent='Sample data reset. Refresh any open website and admin tabs.';$('#feedback').className=''})};
+refresh().catch(e=>$('#feedback').textContent=e.message);setInterval(()=>{if(!document.hidden)refresh().catch(()=>{})},3000);
+</script></main></body></html>

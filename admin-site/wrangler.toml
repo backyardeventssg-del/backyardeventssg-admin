@@ -1,13 +1,27 @@
-# Pick your own hard-to-guess name here, e.g. byesg-manage-7k3q
-name = "1128"
+name = "backyardeventssg-admin-test"
 compatibility_date = "2024-11-01"
 pages_build_output_dir = "public"
 
 [[d1_databases]]
-binding = "DB"
-database_name = "backyardeventssg"
-database_id = "ec8d8885-e447-446d-9bc9-f65d99944d75"
+binding = "TEST_DB"
+database_name = "backyardeventssg-test"
+database_id = "55c3d72b-a584-43e0-93a3-66ebaa5b4843"
 
 [[r2_buckets]]
-binding = "BUCKET"
-bucket_name = "backyardeventssg-images"
+binding = "TEST_BUCKET"
+bucket_name = "backyardeventssg-test-images"
+
+[vars]
+TEST_MODE = "backyard-shared-test-v1"
+
+[env.preview.vars]
+TEST_MODE = "backyard-shared-test-v1"
+
+[[env.preview.d1_databases]]
+binding = "TEST_DB"
+database_name = "backyardeventssg-test"
+database_id = "55c3d72b-a584-43e0-93a3-66ebaa5b4843"
+
+[[env.preview.r2_buckets]]
+binding = "TEST_BUCKET"
+bucket_name = "backyardeventssg-test-images"

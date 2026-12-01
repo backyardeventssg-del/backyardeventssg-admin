@@ -1,0 +1,56 @@
+import {onRequest as publicApi} from "./public-api.js";
+import {onRequest as adminApi} from "./admin-api.js";
+import {readJson} from "./booking-policy.js";
+import {escape,sign} from "./test-access.js";
+import {sampleStatements} from "./test-seed.js";
+
+async function api(env,kind,path,method,body,headers={}) {
+  const request=new Request((kind==="public"?env.PUBLIC_URL:env.TEST_ADMIN_URL)+"/api/"+path,{method,
+    headers:{"content-type":"application/json",...(kind==="admin"?{authorization:"Bearer "+env.ADMIN_PASSWORD}:{}),...headers},
+    ...(body===undefined?{}:{body:typeof body==="string"?body:JSON.stringify(body)})});
+  return (kind==="public"?publicApi:adminApi)({request,env,params:{path:path.split("/")}});
+}
+async function complete(env,id) {
+  const row=await env.DB.prepare("SELECT payload FROM test_payments WHERE id=?").bind(id).first();
+  if(!row)return Response.json({error:"Test payment not found."},{status:404});
+  const payment=JSON.parse(row.payload);payment.status="completed";payment.payments=[{status:"succeeded"}];
+  await env.DB.prepare("UPDATE test_payments SET payload=? WHERE id=?").bind(JSON.stringify(payment),id).run();
+  const raw=JSON.stringify(payment),signature=await sign(env.HITPAY_SALT,raw);
+  const response=await api(env,"public","hitpay","POST",raw,{"hitpay-signature":signature,"hitpay-event-object":"payment_request","hitpay-event-type":"completed"});
+  return Response.json({http:response.status,body:await response.json()});
+}
+export async function control(context) {
+  const env=context.data.previewEnv;
+  if(!env?.previewConfirmed)return Response.json({error:"Test environment is not verified."},{status:503});
+  const url=new URL(context.request.url),path=url.pathname.slice("/_test/".length);
+  if(context.request.method==="GET" && path==="guide") {
+    const asset=await context.env.ASSETS.fetch(new Request(url.origin+"/test-guide.html"));
+    const text=(await asset.text()).replaceAll("__PUBLIC_URL__",env.PUBLIC_URL).replaceAll("__ADMIN_URL__",env.TEST_ADMIN_URL);
+    return new Response(text,{headers:{"content-type":"text/html; charset=utf-8"}});
+  }
+  if(context.request.method==="GET" && path==="control/state") {
+    const [bookings,mail]=await Promise.all([env.DB.prepare("SELECT id,business,status FROM bookings ORDER BY id").all(),env.DB.prepare("SELECT payload,created_at FROM test_mail ORDER BY rowid DESC LIMIT 200").all()]);
+    return Response.json({updated:{bookings:bookings.results,mail:mail.results.map(m=>({...JSON.parse(m.payload),at:m.created_at}))}});
+  }
+  if(context.request.method==="POST" && path.startsWith("control/")) {
+    const body=await readJson(context.request);
+    if(path==="control/reset") {
+      const statements=sampleStatements(env.PUBLIC_URL).map(s=>env.DB.prepare(s.sql).bind(...s.params));
+      await env.DB.batch(statements);return Response.json({ok:true});
+    }
+    if(path==="control/complete")return complete(env,String(body.id||""));
+    if(path==="control/waitlist") {
+      const actions={cancel:["bookings/1","PATCH",{status:"Cancelled"}],check:["waitlist/notify","POST",{event_id:1}],approve:["bookings/2","PATCH",{status:"Approved"}]};
+      if(!Object.hasOwn(actions,body.action))return Response.json({error:"Choose a listed test action."},{status:400});
+      const response=await api(env,"admin",...actions[body.action]);
+      return Response.json({http:response.status,body:await response.json()});
+    }
+  }
+  if(context.request.method==="GET" && path.startsWith("checkout/")) {
+    const id=path.slice(9),row=await env.DB.prepare("SELECT payload FROM test_payments WHERE id=?").bind(id).first();
+    if(!row)return Response.json({error:"Test payment not found."},{status:404});
+    const p=JSON.parse(row.payload);
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test payment</title><body style="font:18px/1.6 system-ui;max-width:640px;margin:auto;padding:30px"><h1>Test payment</h1><p>No money is collected.</p><p>${escape(p.reference_number)}: ${escape(p.currency)} ${escape(p.amount)}</p><button id="pay" data-id="${escape(id)}" style="font:inherit;padding:12px">Complete test payment</button><p id="result" role="status"></p><p><a href="/api/paid?reference=${encodeURIComponent(id)}">Check booking confirmation</a></p><p><a href="/_test/guide">Test guide</a></p><script>document.querySelector('#pay').onclick=async function(){this.disabled=true;try{const r=await fetch('/_test/control/complete',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:this.dataset.id})}),j=await r.json();document.querySelector('#result').textContent=j.http===200?'Test payment checked. Open booking confirmation.':(j.body?.error||j.error||'Unable to complete test payment.')}catch(e){document.querySelector('#result').textContent='Please try again.'}finally{this.disabled=false}}</script></body></html>`,{headers:{"content-type":"text/html; charset=utf-8"}});
+  }
+  return Response.json({error:"Test action not found."},{status:404});
+}
