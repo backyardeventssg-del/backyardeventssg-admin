@@ -214,9 +214,9 @@ export async function onRequest({ request: r, env, params }) {
       if (b.email) form.set("email", b.email);
       form.set("purpose", `${b.event_title || "Event"}: ${b.qty} x ${b.booth_type || "booth"}, ${b.duration}`.slice(0, 200));
       form.set("reference_number", "BYE-" + b.id);
-      // Link stops working after a set time (HitPay reads this in Singapore time). Default 72 hours; change with the PAY_EXPIRY_HOURS setting.
+      // Single-use links use a duration. Default 72 hours; change with PAY_EXPIRY_HOURS.
       const hrs = Math.min(Math.max(Number(env.PAY_EXPIRY_HOURS) || 72, 1), 24 * 60);
-      form.set("expiry_date", new Date(Date.now() + (hrs + 8) * 3600e3).toISOString().slice(0, 19).replace("T", " "));
+      form.set("expires_after", Math.ceil(hrs * 60) + " mins");
       // After paying, HitPay sends the vendor back to this page, which checks the payment with HitPay and sends the emails.
       if (env.PUBLIC_URL) form.set("redirect_url", env.PUBLIC_URL.replace(/\/$/, "") + "/api/paid");
       // Register payment_request.completed in the HitPay dashboard for PUBLIC_URL + /api/hitpay.

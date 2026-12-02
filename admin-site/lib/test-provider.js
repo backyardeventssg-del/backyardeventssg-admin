@@ -1,4 +1,4 @@
-// Used only by the shared test copies. This module never performs network requests.
+// Shared test copies: simulated email; optional HitPay sandbox payments only.
 export async function previewFetch(env, input, options = {}) {
   if (!env.previewConfirmed || env.DB !== env.TEST_DB) throw new Error("Test environment is not verified.");
   const url = new URL(typeof input === "string" ? input : input.url);
@@ -12,8 +12,18 @@ export async function previewFetch(env, input, options = {}) {
     return json({id:saved.id});
   }
   if (url.origin !== "https://api.sandbox.hit-pay.com") throw new Error("External services are disabled in this test copy.");
+  async function sandbox(form) {
+    if(env.TEST_PAYMENT_MODE!=="sandbox")throw new Error("Sandbox connection is incomplete.");
+    if(form){form.set("send_email","false");form.set("send_sms","false");}
+    // Reject redirects so credentials cannot follow a response to another host.
+    return fetch(url.href,{method:form?"POST":"GET",redirect:"error",
+      headers:{"X-BUSINESS-API-KEY":env.HITPAY_API_KEY,"X-Requested-With":"XMLHttpRequest",
+        ...(form?{"content-type":"application/x-www-form-urlencoded"}:{})},...(form?{body:form}:{}),
+      signal:AbortSignal.timeout(15000)});
+  }
   if (url.pathname === "/v1/payment-requests" && options.method === "POST") {
     const form = new URLSearchParams(options.body), id = "sample-" + crypto.randomUUID();
+    if(env.TEST_PAYMENT_MODE!=="simulated")return sandbox(form);
     const payment = {id,reference_number:form.get("reference_number"),amount:form.get("amount"),currency:form.get("currency"),
       status:"pending",url:env.PUBLIC_URL+"/_test/checkout/"+id,payments:[]};
     await env.DB.prepare("INSERT INTO test_payments(id,payload) VALUES(?,?)").bind(id,JSON.stringify(payment)).run();
@@ -22,7 +32,9 @@ export async function previewFetch(env, input, options = {}) {
   if (/^\/v1\/payment-requests\/[^/]+$/.test(url.pathname) && (!options.method || options.method === "GET")) {
     const id = decodeURIComponent(url.pathname.split("/").at(-1));
     const row = await env.DB.prepare("SELECT payload FROM test_payments WHERE id=?").bind(id).first();
-    return row ? json(JSON.parse(row.payload)) : json({message:"Test payment not found"},404);
+    if(row)return env.TEST_SANDBOX_CALLBACK ? json({message:"Simulated payments do not accept external callbacks"},409) : json(JSON.parse(row.payload));
+    if(env.TEST_PAYMENT_MODE==="sandbox" && !id.startsWith("sample-"))return sandbox();
+    return json({message:"Test payment not found"},404);
   }
   throw new Error("This test provider action is unavailable.");
 }

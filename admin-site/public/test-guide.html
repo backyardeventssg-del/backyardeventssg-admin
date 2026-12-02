@@ -5,9 +5,9 @@
 </style></head><body><main>
 <h1>Backyard Events test</h1>
 <p>Try the changes here before adding them to the live website.</p>
-<p class="hint">Use made-up details only. Emails, WhatsApp messages and payments are simulated. Test records are shared with the other testers.</p>
+<p class="hint">Use made-up details only. No money is collected. Emails and WhatsApp stay simulated. Test records are shared with the other testers.</p>
 <p><a class="btn" data-port="1" target="_blank" rel="noopener">Open website</a><a class="btn secondary" data-port="2" target="_blank" rel="noopener">Open admin</a></p>
-<p>Admin password: <code>backyard-test</code></p>
+<p>Admin password: <code>__ADMIN_PASSWORD__</code></p>
 
 <div class="grid"><section><h2>Changes</h2><ol>
 <li>Each booth type has <b>Half table, Full table and Empty space</b>.</li>
@@ -43,10 +43,20 @@
 <p>Complete a sample $100 payment, then repeat it to check that no extra confirmation email is added.</p>
 <button id="pay">Complete test payment</button><button id="payAgain" class="secondary">Repeat payment notice</button>
 <p class="status" id="payResult" role="status">No real money will be collected.</p>
-<div class="grid"><div><h3>Payment received (test)</h3><p class="count" id="payState">Not yet</p></div><div><h3>Payment emails (test)</h3><p class="count" id="payMailCount">0</p><p class="hint">Expect 2: one for the vendor, one for the organiser.</p></div></div>
+<div class="grid"><div><h3>Payment received (test)</h3><p class="count" id="payState">Not yet</p></div><div><h3>Payment emails (test)</h3><p class="count" id="payMailCount">0</p><p class="hint">Each completed payment adds 2: one for the vendor, one for the organiser. Repeated notices add none. This count includes other testers.</p></div></div>
 <details><summary>See payment emails</summary><div id="paymentMail"></div></details>
 </section>
 
+<section><h2>HitPay sandbox test</h2>
+<p class="status">__PAYMENT_MODE__</p>
+<p>The sample buttons above always use the simulator. To check the actual payment provider:</p>
+<ol><li>Make a new booking at <b>Test Market - Booth Options</b> using made-up details.</li>
+<li>Open admin, find that booking and generate its payment link. Open the link.</li>
+<li>Confirm it is HitPay's sandbox checkout. Select PayNow and scan its test QR with your phone camera, not a banking app. Complete the simulated payment.</li>
+<li>Check that the booking becomes <b>Paid</b>. Its two confirmation emails appear under <b>All test emails</b> below.</li>
+<li>Check payment again in admin. It must stay Paid without sending two more emails.</li></ol>
+<p class="hint">A failed or unfinished payment must stay unpaid. Checking payment in admin verifies reconciliation; testing webhook replay separately is still needed. Do not reset sample data while someone is checking out.</p>
+</section>
 <section><h2>4. Check what can be deleted</h2><ul>
 <li><b>Unpaid booking with no payment link or pending payment request:</b> can be deleted.</li>
 <li><b>Paid booking or booking with a payment link:</b> kept for tracking.</li>
@@ -70,7 +80,7 @@ $('#allMail').innerHTML=emails(s.mail);
 $('#records').innerHTML=s.bookings.map(b=>'<li><span>'+esc(b.business)+'</span><b>'+esc(b.status)+'</b></li>').join('');}
 async function action(button,fn){button.disabled=true;$('#feedback').textContent='';$('#feedback').className='';try{await fn();await refresh()}catch(e){$('#feedback').textContent=e.message;$('#feedback').className='error'}finally{button.disabled=false}}
 document.querySelectorAll('[data-action]').forEach(button=>button.onclick=()=>action(button,async()=>{const kind=button.dataset.action,r=await request('waitlist',{action:kind});$('#waitResult').textContent=kind==='cancel'?'Sample booking cancelled. Check the email count below.':kind==='check'?(r.body.sent||0)+' new availability emails. The original email is kept.':'Waiting vendor approved. The free space is now reserved.';}));
-async function pay(button){return action(button,async()=>{await request('complete',{version:'updated',id:'sample-pending'});$('#payResult').textContent='Test payment checked. Repeating this notice should keep the email count at 2.'})}
+async function pay(button){return action(button,async()=>{await request('complete',{version:'updated',id:'sample-pending'});$('#payResult').textContent='Test payment checked. Repeating this notice must not add more emails.'})}
 $('#pay').onclick=function(){pay(this)};$('#payAgain').onclick=function(){pay(this)};
 $('#refresh').onclick=function(){action(this,async()=>{$('#feedback').textContent='Results refreshed.';$('#feedback').className=''})};
 $('#reset').onclick=function(){if(!confirm('Reset sample data for everyone testing this copy?'))return;action(this,async()=>{await request('reset',{});$('#waitResult').textContent='Start by cancelling the sample booking to free one space.';$('#payResult').textContent='No real money will be collected.';$('#feedback').textContent='Sample data reset. Refresh any open website and admin tabs.';$('#feedback').className=''})};

@@ -15,22 +15,29 @@ async function complete(env,id) {
   if(!row)return Response.json({error:"Test payment not found."},{status:404});
   const payment=JSON.parse(row.payload);payment.status="completed";payment.payments=[{status:"succeeded"}];
   await env.DB.prepare("UPDATE test_payments SET payload=? WHERE id=?").bind(JSON.stringify(payment),id).run();
-  const raw=JSON.stringify(payment),signature=await sign(env.HITPAY_SALT,raw);
-  const response=await api(env,"public","hitpay","POST",raw,{"hitpay-signature":signature,"hitpay-event-object":"payment_request","hitpay-event-type":"completed"});
+  const simulatedEnv={...env,HITPAY_WEBHOOK_SALT:"simulated-signature-only"};
+  const raw=JSON.stringify(payment),signature=await sign(simulatedEnv.HITPAY_WEBHOOK_SALT,raw);
+  const response=await api(simulatedEnv,"public","hitpay","POST",raw,{"hitpay-signature":signature,"hitpay-event-object":"payment_request","hitpay-event-type":"completed"});
   return Response.json({http:response.status,body:await response.json()});
 }
 export async function control(context) {
   const env=context.data.previewEnv;
   if(!env?.previewConfirmed)return Response.json({error:"Test environment is not verified."},{status:503});
   const url=new URL(context.request.url),path=url.pathname.slice("/_test/".length);
+  if(context.request.method==="POST" && path==="hitpay" && url.origin===env.PUBLIC_URL) {
+    if(env.TEST_PAYMENT_MODE!=="sandbox" || !context.request.headers.get("hitpay-signature"))
+      return Response.json({error:"A signed sandbox event is required."},{status:401});
+    return publicApi({request:context.request,env:{...env,HITPAY_SALT:"",TEST_SANDBOX_CALLBACK:true},params:{path:["hitpay"]}});
+  }
   if(context.request.method==="GET" && path==="guide") {
     const asset=await context.env.ASSETS.fetch(new Request(url.origin+"/test-guide.html"));
-    const text=(await asset.text()).replaceAll("__PUBLIC_URL__",env.PUBLIC_URL).replaceAll("__ADMIN_URL__",env.TEST_ADMIN_URL);
+    const status={sandbox:"Sandbox settings are present. New payment links use HitPay's PayNow test checkout.",incomplete:"HitPay sandbox setup is incomplete. New payment links are blocked until both secrets are set.",simulated:"HitPay sandbox is not connected yet. Payment links and guide buttons are simulated."}[env.TEST_PAYMENT_MODE];
+    const text=(await asset.text()).replaceAll("__PUBLIC_URL__",env.PUBLIC_URL).replaceAll("__ADMIN_URL__",env.TEST_ADMIN_URL).replaceAll("__PAYMENT_MODE__",escape(status)).replaceAll("__ADMIN_PASSWORD__",escape(env.ADMIN_PASSWORD));
     return new Response(text,{headers:{"content-type":"text/html; charset=utf-8"}});
   }
   if(context.request.method==="GET" && path==="control/state") {
     const [bookings,mail]=await Promise.all([env.DB.prepare("SELECT id,business,status FROM bookings ORDER BY id").all(),env.DB.prepare("SELECT payload,created_at FROM test_mail ORDER BY rowid DESC LIMIT 200").all()]);
-    return Response.json({updated:{bookings:bookings.results,mail:mail.results.map(m=>({...JSON.parse(m.payload),at:m.created_at}))}});
+    return Response.json({updated:{paymentMode:env.TEST_PAYMENT_MODE,bookings:bookings.results,mail:mail.results.map(m=>({...JSON.parse(m.payload),at:m.created_at}))}});
   }
   if(context.request.method==="POST" && path.startsWith("control/")) {
     const body=await readJson(context.request);
