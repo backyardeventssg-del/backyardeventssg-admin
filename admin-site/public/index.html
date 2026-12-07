@@ -385,7 +385,7 @@ function showPay(id,url,note){
   $("#payBody").innerHTML='<h2 style="margin-top:0">Payment link</h2><p><b>'+esc(b.name)+'</b><br>'+esc(b.event_title)+'<br>'+esc([b.booth_type,b.duration].filter(Boolean).join(", "))+', '+b.qty+' booth(s)<br><b>$'+b.total+'</b> by PayNow</p>'+
    '<input id="payUrl" readonly value="'+esc(url)+'" onclick="this.select()">'+
    '<p style="display:flex;gap:8px;flex-wrap:wrap"><a class="b wa" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent(msg)+'">Send on WhatsApp</a><button class="g" onclick="navigator.clipboard.writeText($(\'#payUrl\').value);this.textContent=\'Copied\'">Copy link</button><a class="b g" target="_blank" rel="noopener" href="'+esc(url)+'">Open page</a></p>'+
-   '<p id="payNote" class="hint">'+(note||"The vendor opens the link and scans the PayNow QR with their banking app.")+'</p>'+
+   '<p id="payNote" class="hint">'+(note||"Sandbox only. Open the test link and scan its QR with your phone camera. Do not use a banking app. No money is collected.")+'</p>'+
    '<p style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="checkPay('+id+')">Check if paid</button><button class="g" onclick="if(confirm(\'Create a replacement? The old link must be cancelled or expired in HitPay first.\'))pay('+id+',true)">Make a new link</button><button class="g" onclick="$(\'#payDlg\').close()">Close</button></p>';
 }
 async function checkPay(id){
@@ -612,7 +612,7 @@ async function importContacts(){
   for(var c of add)await api("contacts","POST",c);load();
 }
 function csv(rows,name){
-  var t=rows.map(function(r){return r.map(function(c){var s=String(c==null?"":c);if(typeof c!=="number"&&/^[\s\uFEFF]*[=+\-@＝＋－＠]/.test(s))s="\t"+s.trimStart();return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  var t=rows.map(function(r){return r.map(function(c){var s=String(c==null?"":c);if(typeof c!=="number"&&/^[\s\uFEFF]*[=+\-@=+-@]/.test(s))s="\t"+s.trimStart();return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=name;a.click()}
 function exportContacts(){csv([["Name","Brand","Brand category","Phone","Email","Instagram / Facebook","Notes"]].concat(cts.map(function(c){return[c.name,c.business,c.category,c.phone,c.email,c.social,c.notes]})),"contacts.csv")}
 function exportCsv(){csv([["Received","Event","Booth type","Booking length","Total (S$)","Name","Business","Brand category","Phone","Email","Instagram / Facebook","Booths","Note","Status"]].concat(bk.map(function(b){return[b.created_at,b.event_title,b.booth_type,b.duration,b.total,b.name,b.business,b.category,b.phone,b.email,b.social,b.qty,b.note,b.status]})),"bookings.csv")}
