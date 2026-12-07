@@ -15,11 +15,13 @@ export async function previewFetch(env, input, options = {}) {
   async function sandbox(form) {
     if(env.TEST_PAYMENT_MODE!=="sandbox")throw new Error("Sandbox connection is incomplete.");
     if(form){form.set("send_email","false");form.set("send_sms","false");}
-    // Reject redirects so credentials cannot follow a response to another host.
-    return fetch(url.href,{method:form?"POST":"GET",redirect:"error",
+    // Manual redirects work with the deployed runtime and never forward credentials.
+    const response = await fetch(url.href,{method:form?"POST":"GET",redirect:"manual",
       headers:{"X-BUSINESS-API-KEY":env.HITPAY_API_KEY,"X-Requested-With":"XMLHttpRequest","Accept":"application/json",
         ...(form?{"content-type":"application/x-www-form-urlencoded"}:{})},...(form?{body:form}:{}),
       signal:AbortSignal.timeout(15000)});
+    if(response.status>=300 && response.status<400)throw Object.assign(new Error("HitPay returned an unexpected redirect. Review the request before retrying."),{expose:true,providerStatus:response.status});
+    return response;
   }
   if (url.pathname === "/v1/payment-requests" && options.method === "POST") {
     const form = new URLSearchParams(options.body), id = "sample-" + crypto.randomUUID();
