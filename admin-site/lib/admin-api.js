@@ -101,10 +101,18 @@ async function hp(env, path, init = {}) {
   if (!env.HITPAY_API_KEY) throw expose("HitPay isn't connected yet. Add the HITPAY_API_KEY secret (see README).");
   const base = (env.HITPAY_BASE || "https://api.sandbox.hit-pay.com/v1").replace(/\/$/, "");
   const res = await previewFetch(env,base + path, {
-    ...init, headers: { "X-BUSINESS-API-KEY": env.HITPAY_API_KEY, "X-Requested-With":"XMLHttpRequest", ...(init.headers || {}) },
+    ...init, headers: { "X-BUSINESS-API-KEY": env.HITPAY_API_KEY, "X-Requested-With":"XMLHttpRequest", "Accept":"application/json", ...(init.headers || {}) },
   });
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw expose(String(j.message || "HitPay refused the request") + " (" + res.status + ")");
+  if (!res.ok) {
+    // Keep provider response bodies out of the UI and logs: they can contain submitted details.
+    const message=res.status===401||res.status===403 ? "HitPay rejected the API credentials. Check that the key belongs to the selected HitPay environment." :
+      res.status===400||res.status===422 ? "HitPay rejected the payment details. Check the booking and payment-method settings." :
+      "HitPay could not confirm the request. Review it in HitPay before retrying.";
+    const fields=Object.keys(j.errors||{}).filter(k=>["amount","currency","payment_methods","payment_methods.0","name","email","purpose","reference_number","expires_after","redirect_url"].includes(k));
+    throw Object.assign(expose(message+" (HTTP "+res.status+")"+(fields.length?" Fields: "+fields.join(", ")+".":"")),
+      {providerStatus:res.status,definitiveRejection:[400,401,403,422].includes(res.status)});
+  }
   return j;
 }
 // Emails (Resend). Every attempt is written to the "HitPay reports" list so a failure is never silent.
@@ -200,11 +208,12 @@ export async function onRequest({ request: r, env, params }) {
       // A durable lock prevents two clicks from creating two provider requests.
       if(!env.HITPAY_API_KEY) return J({error:"Payment service is not configured."},503);
       const lock="payment_link_lock:"+b.id;
+      const claim=JSON.stringify({at:new Date().toISOString(),booking_id:b.id,old_request_id:b.pay_id,attempt:crypto.randomUUID()});
       const claimed=await db.prepare("INSERT INTO settings(key,value) SELECT ?,? FROM bookings b WHERE b.id=? AND b.pay_id=? AND b.status=? AND b.total=? " +
         "AND EXISTS (SELECT 1 FROM events e WHERE e.id=b.event_id AND (e.slots=0 OR " +
         "(SELECT COALESCE(SUM(qty),0) FROM bookings WHERE event_id=e.id AND status NOT IN "+NOT_HELD+")<=e.slots)) ON CONFLICT(key) DO NOTHING")
-        .bind(lock,JSON.stringify({at:new Date().toISOString(),booking_id:b.id,old_request_id:b.pay_id}),b.id,b.pay_id,b.status,b.total).run();
-      if(!claimed.meta.changes) return J({error:"A payment link request is in progress or needs review. Check HitPay before trying again."},409);
+        .bind(lock,claim,b.id,b.pay_id,b.status,b.total).run();
+      if(!claimed.meta.changes) return J({error:"A previous payment-link attempt needs review. Open HitPay reports and check reference BYE-"+b.id+" in HitPay before trying again."},409);
       const form = new URLSearchParams();
       form.set("amount", Number(b.total).toFixed(2));
       form.set("currency", "SGD");
@@ -220,8 +229,21 @@ export async function onRequest({ request: r, env, params }) {
       // After paying, HitPay sends the vendor back to this page, which checks the payment with HitPay and sends the emails.
       if (env.PUBLIC_URL) form.set("redirect_url", env.PUBLIC_URL.replace(/\/$/, "") + "/api/paid");
       // Register payment_request.completed in the HitPay dashboard for PUBLIC_URL + /api/hitpay.
-      const j=await hp(env,"/payment-requests",{method:"POST",body:form});
-      if(typeof j.id!=="string" || !safeWebUrl(j.url)) throw expose("HitPay did not return a valid payment link. Review the request before retrying.");
+      let j;
+      try {
+        j=await hp(env,"/payment-requests",{method:"POST",body:form});
+        if(typeof j.id!=="string" || !safeWebUrl(j.url)) throw expose("HitPay did not return a valid payment link. Review the request before retrying.");
+      } catch(error) {
+        const message=error.expose?error.message:"The connection to HitPay ended without a confirmed result. Check reference BYE-"+b.id+" in HitPay before trying again.";
+        if(error.definitiveRejection) {
+          await db.prepare("DELETE FROM settings WHERE key=? AND value=?").bind(lock,claim).run();
+        } else {
+          await db.prepare("UPDATE settings SET value=? WHERE key=? AND value=?")
+            .bind(JSON.stringify({...JSON.parse(claim),failure:message,provider_status:error.providerStatus||null}),lock,claim).run();
+        }
+        try { await logNotice(db,{kind:"payment-link",result:message,body:"Booking BYE-"+b.id+(error.definitiveRejection?"; rejected before creation. Correct the settings before retrying.":"; outcome uncertain. Retry remains blocked.")}); } catch { /* preserve the payment result if reporting fails */ }
+        throw expose(message);
+      }
       // Keep the provider identity even if the booking changed while the request was in flight.
       await db.prepare("UPDATE settings SET value=? WHERE key=?")
         .bind(JSON.stringify({at:new Date().toISOString(),booking_id:b.id,old_request_id:b.pay_id,request_id:j.id}),lock).run();
@@ -250,7 +272,7 @@ export async function onRequest({ request: r, env, params }) {
       const review=await db.prepare("SELECT value FROM settings WHERE key LIKE 'payment_review:%' AND json_extract(value,'$.resolved_at') IS NULL").all();
       const locks=await db.prepare("SELECT value FROM settings WHERE key LIKE 'payment_link_lock:%'").all();
       return J([...review.results.map(r=>JSON.parse(r.value)),...locks.results.map(r=>{
-        const x=JSON.parse(r.value);return {at:x.at,kind:"review",result:"Payment link request needs review.",body:"Booking "+x.booking_id+"; check HitPay before clearing the link lock."};
+        const x=JSON.parse(r.value);return {at:x.at,kind:"review",result:"Payment link request needs review."+(x.failure?" "+x.failure:""),body:"Reference BYE-"+x.booking_id+"; check HitPay before clearing the link lock."};
       }),...(cur?parse(cur.value,[]):[])].sort((a,b)=>b.at.localeCompare(a.at)));
     }
 

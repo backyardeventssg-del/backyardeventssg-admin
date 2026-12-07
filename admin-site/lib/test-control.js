@@ -31,7 +31,7 @@ export async function control(context) {
   }
   if(context.request.method==="GET" && path==="guide") {
     const asset=await context.env.ASSETS.fetch(new Request(url.origin+"/test-guide.html"));
-    const status={sandbox:"Sandbox settings are present. New payment links use HitPay's PayNow test checkout.",incomplete:"HitPay sandbox setup is incomplete. New payment links are blocked until both secrets are set.",simulated:"HitPay sandbox is not connected yet. Payment links and guide buttons are simulated."}[env.TEST_PAYMENT_MODE];
+    const status={sandbox:"Sandbox settings are present. This does not confirm that HitPay accepts them. Use keys from a sandbox business, not the live dashboard. New payment links are sent only to HitPay's sandbox.",incomplete:"HitPay sandbox setup is incomplete. New payment links are blocked until both secrets are set.",simulated:"HitPay sandbox is not connected yet. Payment links and guide buttons are simulated."}[env.TEST_PAYMENT_MODE];
     const text=(await asset.text()).replaceAll("__PUBLIC_URL__",env.PUBLIC_URL).replaceAll("__ADMIN_URL__",env.TEST_ADMIN_URL).replaceAll("__PAYMENT_MODE__",escape(status)).replaceAll("__ADMIN_PASSWORD__",escape(env.ADMIN_PASSWORD));
     return new Response(text,{headers:{"content-type":"text/html; charset=utf-8"}});
   }

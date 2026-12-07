@@ -325,6 +325,12 @@ function fillFilter(sel,pairs,first){
 function deleteControl(b){
   return b.can_delete?'<button class="g sm" onclick="delB('+b.id+')">Delete</button>':'<span class="hint" style="display:block;white-space:normal;max-width:210px">'+esc(b.delete_reason||"Payment record kept")+'</span>';
 }
+function paymentControl(b){
+  if(b.payment_link_pending)return '<button class="g sm" onclick="hookLog()">Review payment request</button>';
+  if(b.pay_url)return '<button class="g sm" onclick="pay('+b.id+')">Payment link</button>';
+  if(!["New","Approved","Contacted"].includes(b.status))return '';
+  return '<button class="g sm" onclick="pay('+b.id+')">Create payment link</button>';
+}
 function renderBookings(){
   var fe=$("#fbEvent").value,fc=$("#fbCat").value,fs=$("#fbStatus").value;
   var list=bk.filter(function(b){return(!fe||String(b.event_id)===fe)&&(!fc||b.category===fc)&&(!fs||b.status===fs)});
@@ -333,7 +339,7 @@ function renderBookings(){
     var msg=b.status==="Applied"?"Hi "+b.name+", thanks for applying for a booth at "+(b.event_title||"our event")+" with Backyard Events SG! ":b.status==="Waitlist"?"Hi "+b.name+", thanks for joining the waitlist for "+(b.event_title||"our event")+" with Backyard Events SG. ":"Hi "+b.name+", thank you for your booking request for "+b.qty+" booth(s)"+(b.booth_type?" ("+b.booth_type+")":"")+(b.duration?", "+b.duration.toLowerCase():"")+" at "+(b.event_title||"our event")+" with Backyard Events SG! "+(b.total?"The total is $"+b.total+". ":"");
     return'<tr><td>'+esc((b.created_at||"").slice(0,16))+'</td><td>'+esc(b.event_title)+(b.booth_type||b.duration?'<br><small>'+esc([b.booth_type,b.duration].filter(Boolean).join(', '))+'</small>':'')+'</td><td><b>'+esc(b.name)+'</b><br>'+esc(b.business)+(b.category?'<br><span class="tag">'+esc(b.category)+'</span>':'')+(b.note?'<br><i>'+esc(b.note)+'</i>':'')+(b.terms_at?'<br><small>Terms accepted '+esc(b.terms_at.slice(0,10))+'</small>':'')+'</td><td>'+esc(b.phone)+'<br>'+esc(b.email)+(b.social?'<br>'+soc(b.social):'')+'</td><td>'+b.qty+(b.total?'<br><small>$'+b.total+'</small>':'')+'</td>'+
     '<td><select class="s-'+b.status+'" onchange="setSt('+b.id+',this.value)">'+opts(STAT,b.status)+'</select>'+(b.business&&(b.status==="Approved"||b.status==="Paid")?'<label class="chk2"><input type="checkbox" '+(b.show_public?'checked ':'')+'onchange="setShow('+b.id+',this.checked)">Show on event page</label>':'')+'</td>'+
-    '<td style="white-space:nowrap"><a class="b wa sm" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a> <button class="g sm" onclick="pay('+b.id+')">'+(b.pay_url?'Payment link':'Create payment link')+'</button> '+deleteControl(b)+'</td></tr>'}).join("")||'<tr><td colspan="7">'+(bk.length?'No bookings match these filters.':'No bookings yet.')+'</td></tr>';
+    '<td style="white-space:nowrap"><a class="b wa sm" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a> '+paymentControl(b)+' '+deleteControl(b)+'</td></tr>'}).join("")||'<tr><td colspan="7">'+(bk.length?'No bookings match these filters.':'No bookings yet.')+'</td></tr>';
 }
 async function checkWaitlist(){
   var eventId=Number($("#fbEvent").value);if(!eventId){alert("Choose an event in the Event filter first.");return}
@@ -612,7 +618,7 @@ async function importContacts(){
   for(var c of add)await api("contacts","POST",c);load();
 }
 function csv(rows,name){
-  var t=rows.map(function(r){return r.map(function(c){var s=String(c==null?"":c);if(typeof c!=="number"&&/^[\s\uFEFF]*[=+\-@=+-@]/.test(s))s="\t"+s.trimStart();return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  var t=rows.map(function(r){return r.map(function(c){var s=String(c==null?"":c);if(typeof c!=="number"&&/^[\s\uFEFF]*[=+\-@＝＋－＠]/.test(s))s="\t"+s.trimStart();return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=name;a.click()}
 function exportContacts(){csv([["Name","Brand","Brand category","Phone","Email","Instagram / Facebook","Notes"]].concat(cts.map(function(c){return[c.name,c.business,c.category,c.phone,c.email,c.social,c.notes]})),"contacts.csv")}
 function exportCsv(){csv([["Received","Event","Booth type","Booking length","Total (S$)","Name","Business","Brand category","Phone","Email","Instagram / Facebook","Booths","Note","Status"]].concat(bk.map(function(b){return[b.created_at,b.event_title,b.booth_type,b.duration,b.total,b.name,b.business,b.category,b.phone,b.email,b.social,b.qty,b.note,b.status]})),"bookings.csv")}

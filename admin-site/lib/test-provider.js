@@ -17,7 +17,7 @@ export async function previewFetch(env, input, options = {}) {
     if(form){form.set("send_email","false");form.set("send_sms","false");}
     // Reject redirects so credentials cannot follow a response to another host.
     return fetch(url.href,{method:form?"POST":"GET",redirect:"error",
-      headers:{"X-BUSINESS-API-KEY":env.HITPAY_API_KEY,"X-Requested-With":"XMLHttpRequest",
+      headers:{"X-BUSINESS-API-KEY":env.HITPAY_API_KEY,"X-Requested-With":"XMLHttpRequest","Accept":"application/json",
         ...(form?{"content-type":"application/x-www-form-urlencoded"}:{})},...(form?{body:form}:{}),
       signal:AbortSignal.timeout(15000)});
   }

@@ -90,14 +90,17 @@ export async function changeBooking(db, id, body) {
   if (current.status==="Paid" && body.status!==undefined && body.status!=="Paid")
     throw problem("Keep the paid record. Review refunds and cancellations before changing its status.",409);
   const target=body.status===undefined?current.status:body.status;
+    if(target==="Paid" && current.status!=="Paid" && await db.prepare("SELECT 1 FROM settings WHERE key=?").bind("payment_link_lock:"+id).first())
+      throw problem("Review the unfinished payment-link request before marking this booking Paid.",409);
   const changed=await db.prepare(
     "UPDATE bookings SET status=?,show_public=? WHERE id=? AND status=? AND " +
+      "(?!='Paid' OR status='Paid' OR NOT EXISTS (SELECT 1 FROM settings WHERE key='payment_link_lock:'||bookings.id)) AND " +
     "(?=status OR ? IN " + RELEASED_SQL + " OR EXISTS (" +
     "SELECT 1 FROM events e WHERE e.id=bookings.event_id AND (e.slots=0 OR " +
     "(SELECT COALESCE(SUM(b.qty),0) FROM bookings b WHERE b.event_id=e.id AND b.id!=bookings.id " +
     "AND b.status NOT IN " + RELEASED_SQL + ")+bookings.qty<=e.slots)))"
   ).bind(target,body.show_public===undefined?current.show_public:(body.show_public?1:0),
-    id,current.status,target,target).run();
+      id,current.status,target,target,target).run();
   if (!changed.meta?.changes) throw problem("The booking changed or this event has no space. Refresh before trying again.",409);
   const released=["Cancelled","Waitlist","Applied","Declined"];
   return {eventId:current.event_id,released:!released.includes(current.status) && released.includes(target)};
