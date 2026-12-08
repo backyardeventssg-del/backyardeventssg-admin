@@ -1,4 +1,5 @@
 import {previewFetch} from "./test-provider.js";
+import {paymentReview} from "./payment-review.js";
 import { RELEASED_SQL, problem as inputError, readBytes, readJson, getSite, confirmPayment, paymentMatches, logNotice, safeWebUrl } from "./booking-policy.js";
 // Public site backend. Serves only what visitors need: events, images, booking requests.
 // It has no admin features and no password. Needs D1 binding "DB" and R2 binding "BUCKET".
@@ -88,6 +89,7 @@ export async function onRequest({ request: r, env, params }) {
   const db = env.DB;
 
   try {
+    if (a === "checkout" && env.PAYMENT_REVIEW_ENABLED === "true") return await paymentReview(r,env,id);
     if (a === "events" && m === "GET") {
       const { results } = await db
         .prepare(

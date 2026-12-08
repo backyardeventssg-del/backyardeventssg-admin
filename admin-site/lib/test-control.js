@@ -27,7 +27,20 @@ export async function control(context) {
   if(context.request.method==="POST" && path==="hitpay" && url.origin===env.PUBLIC_URL) {
     if(env.TEST_PAYMENT_MODE!=="sandbox" || !context.request.headers.get("hitpay-signature"))
       return Response.json({error:"A signed sandbox event is required."},{status:401});
-    return publicApi({request:context.request,env:{...env,HITPAY_SALT:"",TEST_SANDBOX_CALLBACK:true},params:{path:["hitpay"]}});
+    const response=await publicApi({request:context.request,env:{...env,HITPAY_SALT:"",TEST_SANDBOX_CALLBACK:true},params:{path:["hitpay"]}});
+    // Keep only the latest test receipt. Never retain the body, signature or credentials.
+    const result=await response.clone().json().catch(()=>({}));
+    const object=context.request.headers.get("hitpay-event-object"),type=context.request.headers.get("hitpay-event-type");
+    const receipt={at:new Date().toISOString(),status:response.status,
+      object:["payment_request","charge"].includes(object)?object:"other",
+      type:["completed","failed","created","updated"].includes(type)?type:"other",
+      outcome:response.status===200?(result.ignored?"ignored":"accepted"):
+        ({400:"invalid_event",401:"invalid_signature",409:"payment_mismatch_or_incomplete",413:"too_large",502:"provider_unavailable",503:"unavailable"}[response.status]||"error")};
+    try {
+      await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        .bind("test_last_hitpay_callback",JSON.stringify(receipt)).run();
+    } catch { console.warn("Could not save test callback receipt."); }
+    return response;
   }
   if(context.request.method==="GET" && path==="guide") {
     const asset=await context.env.ASSETS.fetch(new Request(url.origin+"/test-guide.html"));

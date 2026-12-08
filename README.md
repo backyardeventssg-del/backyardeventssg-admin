@@ -12,7 +12,7 @@ This branch is for isolated testing only. Do not merge it into main or deploy it
 - Test guide: /_test/guide. Use made-up details only. Resetting sample data affects every tester.
 - The admin test password is supplied through an encrypted setting and shown only in the unlocked guide.
 - Existing vendor account and quantity behaviour is unchanged.
-- Public source revision: d6cd259b155e3070c8805f1f111460ac76dcaadc
-- Admin source revision: 6671fc6c0bc5faa26b8a6ae6627020fa8c0f22b0
+- Public source revision: 379bf152220158f1e23d2261a2793dd1a708f2a1
+- Admin source revision: ae02b9df0de03f4c53fb388959904c0096f25f93
 
 Production credentials, data and domain settings are not copied.

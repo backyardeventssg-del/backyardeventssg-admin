@@ -1,4 +1,5 @@
 import {previewFetch} from "./test-provider.js";
+const checkoutUrl=(env,id,url)=>env.PAYMENT_REVIEW_ENABLED==="true" && env.PUBLIC_URL && id ? env.PUBLIC_URL.replace(/\/$/, "")+"/api/checkout/"+encodeURIComponent(id) : url;
 import { tryWaitlist } from "./waitlist.js";
 import { RELEASED_SQL, problem as inputError, readBytes, readJson, getSite, confirmPayment, changeBooking, paymentMatches, logNotice, safeWebUrl, imageType } from "./booking-policy.js";
 // Admin site backend. Every request needs the admin password.
@@ -197,7 +198,7 @@ export async function onRequest({ request: r, env, params }) {
           await applyPayment(env,db,b,existing);
           return J({error:"This payment was received. Check its confirmation before creating another link."},409);
         }
-        if (existing.status==="pending" && !regenerate && safeWebUrl(b.pay_url)) return J({url:b.pay_url});
+        if (existing.status==="pending" && !regenerate && safeWebUrl(b.pay_url)) return J({url:checkoutUrl(env,b.pay_id,b.pay_url)});
         if (!["expired","canceled","cancelled","failed"].includes(existing.status))
           return J({error:"The old link is still active. Cancel it in HitPay or wait until it expires before creating another."},409);
       }
@@ -251,7 +252,7 @@ export async function onRequest({ request: r, env, params }) {
         .bind(j.id,j.url,id,b.pay_id,b.status,b.total).run();
       if(!saved.meta.changes) return J({error:"The booking changed while the link was created. Review the new request in HitPay before sending it."},409);
       await db.prepare("DELETE FROM settings WHERE key=?").bind(lock).run();
-      return J({url:j.url},201);
+      return J({url:checkoutUrl(env,j.id,j.url)},201);
     }
     if (a === "bookings" && id && sub === "pay" && m === "GET") {
       const b=await db.prepare("SELECT * FROM bookings WHERE id=?").bind(id).first();
@@ -301,7 +302,7 @@ export async function onRequest({ request: r, env, params }) {
       const { results } = await db
         .prepare(`SELECT b.*, e.title AS event_title, EXISTS(SELECT 1 FROM settings WHERE key='payment_link_lock:'||b.id) AS payment_link_pending FROM bookings b
                   LEFT JOIN events e ON e.id = b.event_id ORDER BY b.id DESC`).all();
-      return J(results.map(b=>({...b,can_delete:b.status!=="Paid"&&!b.pay_id&&!b.pay_url&&!b.payment_link_pending,
+      return J(results.map(b=>({...b,pay_url:checkoutUrl(env,b.pay_id,b.pay_url),can_delete:b.status!=="Paid"&&!b.pay_id&&!b.pay_url&&!b.payment_link_pending,
         delete_reason:b.status==="Paid"?"Paid booking: kept in payment history.":b.pay_id||b.pay_url?"Payment link issued: kept for tracking.":b.payment_link_pending?"Payment request in progress: kept for tracking.":""})));
     }
     if (a === "bookings" && id && m === "PATCH") {

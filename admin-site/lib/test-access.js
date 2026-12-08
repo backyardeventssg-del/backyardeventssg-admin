@@ -43,7 +43,7 @@ export async function testEnvironment(env, request) {
   const sandboxSalt=String(env.HITPAY_SANDBOX_WEBHOOK_SALT||"").trim();
   const mode=sandboxKey && sandboxSalt ? "sandbox" : sandboxKey || sandboxSalt ? "incomplete" : "simulated";
   // Production credentials and bindings never reach application code.
-  return {TEST_MODE:marker,TEST_DB:env.TEST_DB,DB:env.TEST_DB,BUCKET:env.TEST_BUCKET,previewConfirmed:true,
+  return {TEST_MODE:marker,TEST_DB:env.TEST_DB,DB:env.TEST_DB,BUCKET:env.TEST_BUCKET,previewConfirmed:true,PAYMENT_REVIEW_ENABLED:"true",
     TEST_ACCESS_PASSWORD:env.TEST_ACCESS_PASSWORD,TEST_SESSION_KEY:env.TEST_SESSION_KEY,
     TEST_PAYMENT_MODE:mode,ADMIN_PASSWORD:env.TEST_ADMIN_PASSWORD,HITPAY_API_KEY:mode==="sandbox"?sandboxKey:"simulated-only",
     HITPAY_WEBHOOK_SALT:mode==="sandbox"?sandboxSalt:"simulated-signature-only",HITPAY_SALT:"",
