@@ -8,7 +8,7 @@ export function protect(response) {
   const headers = new Headers(response.headers);
   for (const [key,value] of Object.entries({"cache-control":"private, no-store", "x-robots-tag":"noindex, nofollow, noarchive",
     "x-content-type-options":"nosniff","x-frame-options":"DENY","referrer-policy":"same-origin",
-    "content-security-policy":"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"})) headers.set(key,value);
+    "content-security-policy":"frame-ancestors 'none'; base-uri 'self'; object-src 'none'"})) { if((key==="content-security-policy"||key==="referrer-policy")&&headers.has(key)) continue; headers.set(key,value); }
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }
 export async function sign(secret, text) {
