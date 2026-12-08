@@ -1,3 +1,4 @@
+import {fitsSql, peakSql, futureSql, isDaily} from "../../lib/daily-booking.js";
 const checkoutUrl=(env,id,url)=>env.PAYMENT_REVIEW_ENABLED==="true" && env.PUBLIC_URL && id ? env.PUBLIC_URL.replace(/\/$/, "")+"/api/checkout/"+encodeURIComponent(id) : url;
 import { tryWaitlist } from "../../lib/waitlist.js";
 import { RELEASED_SQL, problem as inputError, readBytes, readJson, getSite, confirmPayment, changeBooking, paymentMatches, logNotice, safeWebUrl, imageType } from "../../lib/booking-policy.js";
@@ -66,17 +67,20 @@ function validateEvent(e) {
       throw inputError("Each booth type needs a different name of up to 60 characters.");
     names.add(b.name.trim().toLowerCase());
     if(b.group!==undefined || b.option!==undefined){
-      if(typeof b.group!=="string"||!b.group.trim()||b.group.length>60||!["Half table","Full table","Empty space"].includes(b.option)) throw inputError("Choose a valid booth type and table option.");
+      if(typeof b.group!=="string"||!b.group.trim()||b.group.length>60||(typeof b.option!=="string"||!b.option.trim()||b.option.length>60)) throw inputError("Choose a valid booth type and table option.");
       const key=b.group.trim().toLowerCase()+"/"+b.option;
       if(options.has(key))throw inputError("Each booth type can have only one of each table option.");
       options.add(key);
     }
     for(const [field,max] of [["size",40],["details",300]])
       if(b[field]!==undefined && (typeof b[field]!=="string" || b[field].length>max)) throw inputError("Please check the booth "+field+" field.");
-    const prices = [Number(b.weekend || 0), Number(b.week || 0)];
+    if(b.chairs!==undefined && (!Number.isSafeInteger(b.chairs)||b.chairs<0||b.chairs>100)) throw inputError("Chairs must be a whole number from 0 to 100.");
+    if(isDaily(b) && (!(["number","string"].includes(typeof b.daily)) || !/^\d+(\.\d{1,2})?$/.test(String(b.daily)))) throw inputError("Enter a daily price with up to two decimal places.");
+    const prices = isDaily(b)?[Number(b.daily)]:[Number(b.weekend || 0), Number(b.week || 0)];
     if (prices.some((p) => !Number.isFinite(p) || p < 0 || p > 1000000) || !prices.some((p) => p > 0))
       throw inputError("Each booth needs a positive price for at least one booking length.");
   }
+  if(e.booths.some(isDaily) && (Date.parse(e.end_date||e.start_date)-Date.parse(e.start_date))/86400000>365) throw inputError("Daily-priced events can span up to 366 days.");
   if (e.images !== undefined && (!Array.isArray(e.images) || e.images.some((i) => !i || typeof i.key !== "string" || !/^[\w./-]{1,120}$/.test(i.key))))
     throw inputError("Please choose valid uploaded images.");
 }
@@ -85,6 +89,7 @@ function evFields(e) {
   const booths = (Array.isArray(e.booths) ? e.booths : []).slice(0, 36).map((b) => ({
     name: String(b.name || "").trim().slice(0, 60), size: String(b.size || "").slice(0, 40),
     weekend: +b.weekend || 0, week: +b.week || 0, details: T(b.details,300),
+    ...(isDaily(b)?{daily:Number(b.daily)}:{}), ...(b.chairs!==undefined?{chairs:b.chairs}:{}),
     ...(b.group?{group:b.group.trim(),option:b.option}:{}),
   }));
   const images = (Array.isArray(e.images) ? e.images : []).slice(0, 24)
@@ -210,8 +215,7 @@ export async function onRequest({ request: r, env, params }) {
       const lock="payment_link_lock:"+b.id;
       const claim=JSON.stringify({at:new Date().toISOString(),booking_id:b.id,old_request_id:b.pay_id,attempt:crypto.randomUUID()});
       const claimed=await db.prepare("INSERT INTO settings(key,value) SELECT ?,? FROM bookings b WHERE b.id=? AND b.pay_id=? AND b.status=? AND b.total=? " +
-        "AND EXISTS (SELECT 1 FROM events e WHERE e.id=b.event_id AND (e.slots=0 OR " +
-        "(SELECT COALESCE(SUM(qty),0) FROM bookings WHERE event_id=e.id AND status NOT IN "+NOT_HELD+")<=e.slots)) ON CONFLICT(key) DO NOTHING")
+        "AND EXISTS (SELECT 1 FROM events e WHERE e.id=b.event_id AND " +fitsSql("e","b")+" AND "+futureSql("b","date('now','+8 hours')")+") ON CONFLICT(key) DO NOTHING")
         .bind(lock,claim,b.id,b.pay_id,b.status,b.total).run();
       if(!claimed.meta.changes) return J({error:"A previous payment-link attempt needs review. Open HitPay reports and check reference BYE-"+b.id+" in HitPay before trying again."},409);
       const form = new URLSearchParams();
@@ -279,8 +283,7 @@ export async function onRequest({ request: r, env, params }) {
     if (a === "events" && m === "GET") {
       const { results } = await db
         .prepare(
-          `SELECT e.*, COALESCE((SELECT SUM(qty) FROM bookings b
-             WHERE b.event_id = e.id AND b.status NOT IN ${NOT_HELD}), 0) AS booked
+          `SELECT e.*, ${peakSql("e")} AS booked
            FROM events e ORDER BY start_date`
         ).all();
       return J(results.map(evOut));
@@ -365,14 +368,16 @@ export async function onRequest({ request: r, env, params }) {
       const e = await readJson(r);
       validateEvent(e);
       const f = evFields(e);
-      const old = await db.prepare("SELECT pack_token,slots FROM events WHERE id = ?").bind(id).first();
+      const old = await db.prepare("SELECT pack_token,slots,start_date,end_date FROM events WHERE id = ?").bind(id).first();
       if (!old) return J({ error: "Event not found." }, 404);
+      if((e.start_date!==old.start_date || (e.end_date||e.start_date)!==old.end_date) && await db.prepare("SELECT 1 FROM bookings WHERE event_id=? LIMIT 1").bind(id).first()) return J({error:"This event has bookings. Keep its dates unchanged or create a separate event."},409);
       const token = f[12] ? (old && old.pack_token) || crypto.randomUUID().replace(/-/g, "") : "";
       const updated=await db
         .prepare(`UPDATE events SET title=?, kind=?, theme=?, start_date=?, end_date=?, venue=?, slots=?,
                   description=?, booths=?, includes=?, images=?, apply=?, pack=?, pack_token=? WHERE id=?
-                  AND (?=slots OR ?=0 OR ? >= (SELECT COALESCE(SUM(qty),0) FROM bookings WHERE event_id=events.id AND status NOT IN ${NOT_HELD}))`)
-        .bind(...f, token, id,f[6],f[6],f[6]).run();
+                  AND (?=slots OR ?=0 OR ? >= ${peakSql("events")})
+                  AND ((start_date=? AND end_date=?) OR NOT EXISTS (SELECT 1 FROM bookings WHERE event_id=events.id))`)
+        .bind(...f, token, id,f[6],f[6],f[6],f[3],f[4]).run();
       if(!updated.meta.changes) return J({error:"Capacity cannot be lower than the booths already reserved."},409);
       const grew=old.slots>0 && (f[6]===0 || f[6]>old.slots);
       return J({ok:true,waitlist:grew?await tryWaitlist(env,db,id):null});

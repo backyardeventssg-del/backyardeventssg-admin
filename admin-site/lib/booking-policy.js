@@ -1,3 +1,4 @@
+import {fitsSql, futureSql} from "./daily-booking.js";
 // Shared booking and payment rules. Keep both independently deployed copies identical.
 export const RELEASED_SQL = "('Cancelled','Waitlist','Applied','Declined')";
 export const problem = (message, status = 400) => Object.assign(new Error(message), { inputStatus: status });
@@ -58,8 +59,7 @@ export async function confirmPayment(db, booking, payment) {
     "UPDATE bookings SET status='Paid' WHERE id=? AND pay_id=? AND total=? " +
     "AND status IN ('New','Approved','Contacted') " +
     "AND EXISTS (SELECT 1 FROM events e WHERE e.id=bookings.event_id AND e.end_date>=? AND " +
-    "(e.slots=0 OR (SELECT COALESCE(SUM(b.qty),0) FROM bookings b WHERE b.event_id=e.id " +
-    "AND b.id!=bookings.id AND b.status NOT IN " + RELEASED_SQL + ")+bookings.qty<=e.slots))"
+    fitsSql("e","bookings") + " AND " + futureSql("bookings","date('now','+8 hours')") + ")"
   ).bind(booking.id,booking.pay_id,booking.total,today).run();
   const reviewKey = "payment_review:" + booking.id + ":" + booking.pay_id;
   if (changed.meta?.changes) {
@@ -96,9 +96,7 @@ export async function changeBooking(db, id, body) {
     "UPDATE bookings SET status=?,show_public=? WHERE id=? AND status=? AND " +
       "(?!='Paid' OR status='Paid' OR NOT EXISTS (SELECT 1 FROM settings WHERE key='payment_link_lock:'||bookings.id)) AND " +
     "(?=status OR ? IN " + RELEASED_SQL + " OR EXISTS (" +
-    "SELECT 1 FROM events e WHERE e.id=bookings.event_id AND (e.slots=0 OR " +
-    "(SELECT COALESCE(SUM(b.qty),0) FROM bookings b WHERE b.event_id=e.id AND b.id!=bookings.id " +
-    "AND b.status NOT IN " + RELEASED_SQL + ")+bookings.qty<=e.slots)))"
+    "SELECT 1 FROM events e WHERE e.id=bookings.event_id AND " + fitsSql("e","bookings") + " AND " + futureSql("bookings","date('now','+8 hours')") + "))"
   ).bind(target,body.show_public===undefined?current.show_public:(body.show_public?1:0),
       id,current.status,target,target,target).run();
   if (!changed.meta?.changes) throw problem("The booking changed or this event has no space. Refresh before trying again.",409);
