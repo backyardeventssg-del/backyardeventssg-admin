@@ -225,6 +225,9 @@ export async function onRequest({ request: r, env, params }) {
       form.append("payment_methods[]", "paynow_online");
       form.set("name", b.name);
       if (b.email) form.set("email", b.email);
+      // HitPay emails its own receipt only after successful payment.
+      form.set("send_email", b.email && !env.previewConfirmed ? "true" : "false");
+      form.set("send_sms", "false");
       form.set("purpose", `${b.event_title || "Event"}: ${b.qty} x ${b.booth_type || "booth"}, ${b.duration}`.slice(0, 200));
       form.set("reference_number", "BYE-" + b.id);
       // Single-use links use a duration. Default 72 hours; change with PAY_EXPIRY_HOURS.
