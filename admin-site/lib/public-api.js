@@ -1,4 +1,5 @@
 import {previewFetch} from "./test-provider.js";
+import { paymentEmail } from "./payment-email.js";
 import {isDaily, quoteDaily, fitsSql, availability} from "./daily-booking.js";
 import {paymentReview} from "./payment-review.js";
 import { RELEASED_SQL, problem as inputError, readBytes, readJson, getSite, confirmPayment, paymentMatches, logNotice, safeWebUrl } from "./booking-policy.js";
@@ -34,7 +35,7 @@ const evOut = (r, vend = []) => {
 };
 
 // Mail failures are visible to the organiser without undoing a saved booking or payment.
-async function sendMail(env, to, subject, text) {
+async function sendMail(env, to, subject, text, extras = {}) {
   const recipients=Array.isArray(to)?to:to?[to]:[];
   let result;
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !recipients.length) result="Email NOT sent: mail settings or recipient missing.";
@@ -42,7 +43,7 @@ async function sendMail(env, to, subject, text) {
     try {
       const response=await previewFetch(env,"https://api.resend.com/emails", {
         method:"POST",headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},
-        body:JSON.stringify({from:env.MAIL_FROM,to:recipients,subject,text})
+        body:JSON.stringify({from:env.MAIL_FROM,to:recipients,subject,text,...extras})
       });
       result=response.ok?"Email accepted by provider.":"Email FAILED ("+response.status+").";
     } catch { result="Email FAILED: provider unavailable."; }
@@ -55,10 +56,8 @@ async function notifyPaid(env, db, bid) {
   const b = await db.prepare("SELECT b.*, e.title AS t, e.start_date AS sd, e.end_date AS ed, e.venue AS v FROM bookings b LEFT JOIN events e ON e.id = b.event_id WHERE b.id = ?").bind(bid).first();
   if (!b) return;
   await sendMail(env, owners(env), `Payment received: ${b.business || b.name}`, `${b.business || b.name} paid $${b.total} for ${b.t}. The booking is now marked Paid.`);
-  await sendMail(env, b.email, `Payment received: your booth at ${b.t}`,
-    `Hi ${b.name},\n\nThank you, we've received your payment of $${b.total}. Your booth is confirmed.\n\n` +
-    `Market: ${b.t}\nDates: ${b.sd} to ${b.ed}\n${b.v ? "Venue: " + b.v + "\n" : ""}Booth: ${b.qty || 1} x ${b.booth_type} (${b.duration})\n\n` +
-    `We'll be in touch on WhatsApp with load-in details. If anything looks wrong, just reply to our WhatsApp chat.\n\nBackyard Events SG`);
+    const email = paymentEmail(b);
+    await sendMail(env, b.email, `Payment received: your booth at ${b.t}`, email.text, {html:email.html,attachments:email.attachments});
 }
 async function applyPayment(env, db, booking, payment) {
   const result=await confirmPayment(db,booking,payment);
