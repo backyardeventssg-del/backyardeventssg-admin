@@ -22,7 +22,7 @@ export function paymentEmail(b) {
   const amount=Number(b.total).toFixed(2);
   const duration=String(b.duration||'').replace(/^Full week$/i,'Full Week');
   const details=`Market: ${b.t}\nDate: ${bookingDates(b)}\nVenue: ${b.v || 'To be confirmed'}\nBooth: ${b.qty || 1} × ${b.booth_type} (${duration})`;
-  const paragraphs=[`Hi ${b.name},`,`Thank you! We've successfully received your payment of $${amount}. Your booth booking is now confirmed.`,'Booking Details',details,"What's Next?",'Our team will contact you via WhatsApp with the load-in instructions and event arrangements closer to the event date.','If you notice any discrepancies in your booking details, please let us know by replying to our WhatsApp conversation.','We look forward to having you with us!','Best regards,\nBackyard Events SG','Your payment receipt is attached.'];
+  const paragraphs=[`Hi ${b.name},`,`Thank you! We've successfully received your payment of $${amount}. Your booth booking is now confirmed.`,'Booking Details',details,"What's Next?",'Our team will contact you via WhatsApp with the load-in instructions and event arrangements closer to the event date.','If you notice any discrepancies in your booking details, please let us know by replying to our WhatsApp conversation.','We look forward to having you with us!','Best regards,\nBackyard Events SG'];
   const html='<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#242424;max-width:640px">'+paragraphs.map((p,i)=>[2,4].includes(i)?`<h2 style="font-size:18px;margin:24px 0 8px">${escapeHtml(p)}</h2>`:`<p>${escapeHtml(p).replace(/\n/g,'<br>')}</p>`).join('')+'</div>';
-  return {text:paragraphs.join('\n\n'),html,attachments:[receiptPdf(b)]};
+  return {text:paragraphs.join('\n\n'),html,attachments:[]};
 }
