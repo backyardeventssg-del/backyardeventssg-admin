@@ -3,12 +3,28 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 function page(body,status=200){return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Zoho Invoice</title><style>body{font:17px/1.6 system-ui;max-width:680px;margin:48px auto;padding:20px;color:#222}label{display:block;margin:20px 0}input,textarea,button{font:inherit;box-sizing:border-box;width:100%;padding:12px}button{background:#6633a5;color:white;border:0;border-radius:8px}textarea{height:140px}small{display:block}</style><h1>Connect Zoho Invoice</h1>${body}</html>`,{status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store','referrer-policy':'same-origin','x-content-type-options':'nosniff','x-frame-options':'DENY','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});}
 export async function onRequest({request,env}){
  if(!env.ZOHO_CLIENT_ID||!env.ZOHO_CLIENT_SECRET||!env.ZOHO_ORGANIZATION_ID||!env.ADMIN_PASSWORD)return page('<p>Save the Zoho Client ID, Client Secret and Organization ID in this admin project, then redeploy it.</p>',503);
+ if(request.method==='GET' && env.ZOHO_REFRESH_TOKEN)return page(`<p>Your refresh token is saved. Check that it can access the correct Zoho organisation. This check does not create invoices, send emails or collect payment.</p><form method="post" autocomplete="off"><input type="hidden" name="action" value="verify"><label>Admin password<input name="password" type="password" required autocomplete="off"></label><button>Check Zoho connection</button></form>`);
  if(request.method==='GET')return page(`<p>Use your Zoho Self Client to generate a temporary code. Paste it here privately. This exchanges the code for a refresh token; it does not create or email any invoices.</p><form method="post" autocomplete="off"><label>Admin password<input name="password" type="password" required autocomplete="off"></label><label>Zoho temporary code<input name="code" type="password" required maxlength="1024" autocomplete="off"></label><button>Connect securely</button></form><p>Organization: ${esc(env.ZOHO_ORGANIZATION_ID)}. Keep this page and all tokens private.</p>`);
  if(request.method!=='POST')return page('<p>Method not allowed.</p>',405);
  if(request.headers.get('origin')!==new URL(request.url).origin)return page('<p>This form has expired. Open a fresh connection page and try again.</p><p><a href=/zoho-setup>Open connection page</a></p>',403);
  const raw=await request.text();if(raw.length>8192)return page('<p>Request too large.</p>',413);
  const data=new URLSearchParams(raw);
  if(data.get('password')!==env.ADMIN_PASSWORD)return page('<p>Incorrect admin password. Go back and try again.</p>',401);
+ if(data.get('action')==='verify'){
+  if(!env.ZOHO_REFRESH_TOKEN)return page('<p>Save ZOHO_REFRESH_TOKEN and redeploy before checking.</p>',503);
+  try{
+   const r=await fetch('https://accounts.zoho.com/oauth/v2/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:env.ZOHO_CLIENT_ID,client_secret:env.ZOHO_CLIENT_SECRET,refresh_token:env.ZOHO_REFRESH_TOKEN}),signal:AbortSignal.timeout(15000)});
+   const token=await r.json();
+   if(!r.ok||!token.access_token)return page('<p>Zoho could not refresh access. Check that the refresh token belongs to the saved Client ID and Client Secret.</p>',400);
+   const response=await fetch('https://www.zohoapis.com/invoice/v3/organizations',{headers:{Authorization:'Zoho-oauthtoken '+token.access_token},signal:AbortSignal.timeout(15000)});
+   const result=await response.json();
+   if(!response.ok||result.code!==0)return page('<p>Zoho access was refreshed, but organisation access failed. Check the settings.READ permission and organisation access.</p>',400);
+   const org=(result.organizations||[]).find(o=>String(o.organization_id)===String(env.ZOHO_ORGANIZATION_ID));
+   if(!org)return page('<p>The saved organisation ID is not accessible with this token. Check ZOHO_ORGANIZATION_ID and the organisation selected when generating the code.</p>',409);
+   if(org.currency_code!=='SGD'||org.is_org_active===false)return page(`<p>Organisation found, but please check its currency and active status before enabling invoices.</p><p>Currency: ${esc(org.currency_code)}</p>`,409);
+   return page(`<h2>Zoho connection verified</h2><p>Organisation: ${esc(org.name)}</p><p>Organisation ID: ${esc(org.organization_id)}<br>Currency: SGD</p><p>No invoices were created or sent. Automatic invoicing is not enabled yet.</p>`);
+  }catch{return page('<p>The connection check could not finish. Please try again.</p>',502);}
+ }
  const code=(data.get('code')||'').trim();
  if(!code||code.length>1024)return page('<p>Enter the temporary code.</p>',400);
  try{
