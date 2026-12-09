@@ -1,3 +1,4 @@
+import { paymentEmail } from "../../lib/payment-email.js";
 import {fitsSql, peakSql, futureSql, isDaily} from "../../lib/daily-booking.js";
 const checkoutUrl=(env,id,url)=>env.PAYMENT_REVIEW_ENABLED==="true" && env.PUBLIC_URL && id ? env.PUBLIC_URL.replace(/\/$/, "")+"/api/checkout/"+encodeURIComponent(id) : url;
 import { tryWaitlist } from "../../lib/waitlist.js";
@@ -125,7 +126,7 @@ async function logMail(db,result,body) {
   try { await logNotice(db,{kind:"email",result,body:String(body || "").slice(0,300)}); }
   catch { /* logging must not undo a saved payment */ }
 }
-async function sendMail(env, db, to, subject, text) {
+async function sendMail(env, db, to, subject, text, extras = {}) {
   const list = Array.isArray(to) ? to : to ? [to] : [];
   const missing = ["RESEND_API_KEY", "MAIL_FROM"].filter((k) => !env[k]);
   if (missing.length) { await logMail(db, "Email NOT sent: this admin project is missing " + missing.join(" and ") + ".", subject); return "missing " + missing.join(","); }
@@ -134,7 +135,7 @@ async function sendMail(env, db, to, subject, text) {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.MAIL_FROM, to: list, subject, text }),
+      body: JSON.stringify({ from: env.MAIL_FROM, to: list, subject, text, ...extras }),
     });
     await r.body?.cancel();
     await logMail(db, r.ok ? "Email sent to " + list.join(", ") : "Email FAILED (" + r.status + ") to " + list.join(", "), subject);
@@ -147,10 +148,8 @@ async function notifyPaid(env, db, bid) {
   const b = await db.prepare("SELECT b.*, e.title AS t, e.start_date AS sd, e.end_date AS ed, e.venue AS v FROM bookings b LEFT JOIN events e ON e.id = b.event_id WHERE b.id = ?").bind(bid).first();
   if (!b) return;
   await sendMail(env, db, ownersOf(env), `Payment received: ${b.business || b.name}`, `${b.business || b.name} paid $${b.total} for ${b.t}. The booking is now marked Paid.`);
-  await sendMail(env, db, b.email, `Payment received: your booth at ${b.t}`,
-    `Hi ${b.name},\n\nThank you, we've received your payment of $${b.total}. Your booth is confirmed.\n\n` +
-    `Market: ${b.t}\nDates: ${b.sd} to ${b.ed}\n${b.v ? "Venue: " + b.v + "\n" : ""}Booth: ${b.qty || 1} x ${b.booth_type} (${b.duration})\n\n` +
-    `We'll be in touch on WhatsApp with load-in details. If anything looks wrong, just reply to our WhatsApp chat.\n\nBackyard Events SG`);
+    const email = paymentEmail(b);
+    await sendMail(env, db, b.email, `Payment received: your booth at ${b.t}`, email.text, {html:email.html,attachments:email.attachments});
 }
 async function applyPayment(env, db, booking, payment) {
   const result=await confirmPayment(db,booking,payment);
