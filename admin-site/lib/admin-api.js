@@ -1,4 +1,5 @@
 import {previewFetch} from "./test-provider.js";
+import {sendPaidInvoice} from "./zoho-invoice.js";
 import { paymentEmail } from "./payment-email.js";
 import {fitsSql, peakSql, futureSql, isDaily} from "./daily-booking.js";
 const checkoutUrl=(env,id,url)=>env.PAYMENT_REVIEW_ENABLED==="true" && env.PUBLIC_URL && id ? env.PUBLIC_URL.replace(/\/$/, "")+"/api/checkout/"+encodeURIComponent(id) : url;
@@ -154,7 +155,10 @@ async function notifyPaid(env, db, bid) {
 }
 async function applyPayment(env, db, booking, payment) {
   const result=await confirmPayment(db,booking,payment);
-  if (result.changed) await notifyPaid(env,db,booking.id);
+  if (result.changed) {
+    await notifyPaid(env,db,booking.id);
+    await sendPaidInvoice(env,db,booking.id);
+  }
   return result;
 }
 

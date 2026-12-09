@@ -1,4 +1,5 @@
 import {previewFetch} from "./test-provider.js";
+import {sendPaidInvoice} from "./zoho-invoice.js";
 import { paymentEmail } from "./payment-email.js";
 import {isDaily, quoteDaily, fitsSql, availability} from "./daily-booking.js";
 import {paymentReview} from "./payment-review.js";
@@ -61,7 +62,10 @@ async function notifyPaid(env, db, bid) {
 }
 async function applyPayment(env, db, booking, payment) {
   const result=await confirmPayment(db,booking,payment);
-  if (result.changed) await notifyPaid(env,db,booking.id);
+  if (result.changed) {
+    await notifyPaid(env,db,booking.id);
+    await sendPaidInvoice(env,db,booking.id);
+  }
   return result;
 }
 
