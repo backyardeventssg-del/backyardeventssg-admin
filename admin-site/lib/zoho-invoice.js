@@ -1,4 +1,4 @@
-import {bookingDates} from './payment-email.js';
+import {bookingDates,paymentEmail} from './payment-email.js';
 import {logNotice} from './booking-policy.js';
 const config=['ZOHO_CLIENT_ID','ZOHO_CLIENT_SECRET','ZOHO_ORGANIZATION_ID','ZOHO_REFRESH_TOKEN'];
 const cents=n=>Math.round(Number(n)*100);
@@ -46,7 +46,7 @@ export async function sendPaidInvoice(env,db,bid){
   const verified=(await api('/invoices/'+state.invoice_id)).invoice;
   if(verified?.status!=='paid'||verified.currency_code!=='SGD'||cents(verified.total)!==cents(amount)||Number(verified.balance)!==0)throw Error('invoice_payment_needs_review');
   await stage('sending_email');
-  await api('/invoices/'+state.invoice_id+'/email','POST',{send_from_org_email_id:false,to_mail_ids:[b.email],subject:`Paid invoice ${ref} - Backyard Events SG`,body:`Hi ${escape(b.name)},<br><br>Thank you! Your payment of S$${amount.toFixed(2)} has been received. Your paid invoice is attached for your records. No further payment is required.<br><br>Best regards,<br>Backyard Events SG`});
+  await api('/invoices/'+state.invoice_id+'/email','POST',{send_from_org_email_id:false,to_mail_ids:[b.email],subject:`Paid invoice ${ref} - Backyard Events SG`,body:paymentEmail(b).html+'<p>Your paid invoice is attached for your records. No further payment is required.</p>'});
   state.status='sent';state.stage='complete';await save();
   await logNotice(db,{kind:'invoice',ref,result:'Zoho paid invoice emailed.',body:'Booking '+bid});
   return {status:'sent',invoice_number:ref};
