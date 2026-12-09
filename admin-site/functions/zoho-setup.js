@@ -11,9 +11,11 @@ export async function onRequest({request,env}){
  const data=new URLSearchParams(raw);
  if(data.get('password')!==env.ADMIN_PASSWORD)return page('<p>Incorrect admin password. Go back and try again.</p>',401);
  if(data.get('action')==='invoices'){
-  const {results}=await env.DB.prepare("SELECT value FROM settings WHERE key LIKE 'zoho_invoice_BYE_%' ORDER BY json_extract(value,'at') DESC LIMIT 100").all();
-  const rows=results.map(r=>{try{return JSON.parse(r.value)}catch{return null}}).filter(Boolean);
+  try {
+  const {results}=await env.DB.prepare("SELECT value FROM settings WHERE key GLOB 'zoho_invoice_BYE_*'").all();
+  const rows=results.map(r=>{try{return JSON.parse(r.value)}catch{return null}}).filter(r=>r && typeof r==='object' && !Array.isArray(r) && r.booking_id).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))).slice(0,100);
   return page('<h2>Invoice results</h2><p>Sent means Zoho accepted the invoice email. Review or processing entries may have an uncertain result: check Zoho before manually retrying. Existing paid bookings are not automatically backfilled.</p>'+ (rows.length?rows.map(r=>'<p><b>BYE-'+esc(r.booking_id)+'</b>: '+esc(r.status)+'<br>Stage: '+esc(r.stage)+(r.invoice_id?'<br>Zoho invoice ID: '+esc(r.invoice_id):'')+(r.error?'<br>Check: '+esc(r.error):'')+'</p>').join(''):'<p>No automatic invoice attempts yet. The next newly confirmed live payment will appear here.</p>'));
+  }catch{return page('<h2>Invoice results unavailable</h2><p>We could not load the invoice history. Please check invoices in Zoho before retrying any invoice or email.</p><p><a href="/zoho-setup">Back to connection page</a></p>',503);}
  }
  if(data.get('action')==='verify'){
   if(!env.ZOHO_REFRESH_TOKEN)return page('<p>Save ZOHO_REFRESH_TOKEN and redeploy before checking.</p>',503);
@@ -27,7 +29,7 @@ export async function onRequest({request,env}){
    const org=(result.organizations||[]).find(o=>String(o.organization_id)===String(env.ZOHO_ORGANIZATION_ID));
    if(!org)return page('<p>The saved organisation ID is not accessible with this token. Check ZOHO_ORGANIZATION_ID and the organisation selected when generating the code.</p>',409);
    if(org.currency_code!=='SGD'||org.is_org_active===false)return page(`<p>Organisation found, but please check its currency and active status before enabling invoices.</p><p>Currency: ${esc(org.currency_code)}</p>`,409);
-   return page(`<h2>Zoho connection verified</h2><p>Organisation: ${esc(org.name)}</p><p>Organisation ID: ${esc(org.organization_id)}<br>Currency: SGD</p><p>No invoices were created or sent. Automatic invoicing is not enabled yet.</p>`);
+   return page(`<h2>Zoho connection verified</h2><p>Organisation: ${esc(org.name)}</p><p>Organisation ID: ${esc(org.organization_id)}<br>Currency: SGD</p><p>This connection check did not create or send invoices. Use View invoice results to check automatic invoice attempts.</p>`);
   }catch{return page('<p>The connection check could not finish. Please try again.</p>',502);}
  }
  const code=(data.get('code')||'').trim();
