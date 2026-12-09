@@ -1,4 +1,5 @@
 import {previewFetch} from "./test-provider.js";
+import {isDaily, quoteDaily, fitsSql, availability} from "./daily-booking.js";
 import {paymentReview} from "./payment-review.js";
 import { RELEASED_SQL, problem as inputError, readBytes, readJson, getSite, confirmPayment, paymentMatches, logNotice, safeWebUrl } from "./booking-policy.js";
 // Public site backend. Serves only what visitors need: events, images, booking requests.
@@ -102,7 +103,7 @@ export async function onRequest({ request: r, env, params }) {
         vend = (await db.prepare("SELECT event_id, business, category, social FROM bookings WHERE show_public = 1 AND business != '' AND status IN ('Approved','Paid') ORDER BY lower(business)").all()).results;
       } catch { /* upgrade.sql not run yet */ }
       const alerts=env.WAITLIST_ALERTS_ENABLED==="true" && !!env.RESEND_API_KEY && !!env.MAIL_FROM && !!safeWebUrl(env.PUBLIC_URL);
-      return J(results.map((r) => ({...evOut(r,vend),waitlist_email_alerts:alerts})));
+      return J(await Promise.all(results.map(async (r) => ({...evOut(r,vend),availability:await availability(db,r),waitlist_email_alerts:alerts}))));
     }
 
     // Private vendor info pack: only works with the secret link the admin copies for each event.
@@ -166,9 +167,7 @@ export async function onRequest({ request: r, env, params }) {
       if (terms && b.terms !== true) return J({ error: "Please accept the terms to continue." }, 400);
       const cats = catsOf(site);
       const category = cats.includes(b.category) ? b.category : (cats.includes("Other") ? "Other" : cats[cats.length - 1]);
-      if (!["Weekend", "Full week"].includes(b.duration))
-        return J({ error: "Please choose an available booking length." }, 400);
-      const duration = b.duration;
+      let duration = b.duration;
       const qty = Number(b.qty ?? 1);
       if ((b.qty!==undefined && !["string","number"].includes(typeof b.qty)) || !Number.isSafeInteger(qty) || qty < 1 || qty > 20)
         return J({ error: "Please choose a whole number of booths from 1 to 20." }, 400);
@@ -178,10 +177,17 @@ export async function onRequest({ request: r, env, params }) {
       const booths = parse(ev.booths, []);
       const booth = Array.isArray(booths) && booths.find((x) => x && x.name === b.booth_type);
       if (!booth) return J({ error: "Please choose one of this event's booth types." }, 400);
-      const price = Number(duration === "Full week" ? booth.week : booth.weekend);
+      let price, total;
+      if(isDaily(booth)){({duration,price,total}=quoteDaily(ev,booth,b.dates,qty,today));}
+      else {
+        if(!["Weekend","Full week"].includes(duration)) return J({error:"Please choose an available booking length."},400);
+        if(b.dates!==undefined) return J({error:"This option uses its saved weekend or full-week package."},400);
+        price=Number(duration === "Full week" ? booth.week : booth.weekend);
+        total=Math.round(price*qty*100)/100;
+      }
       if (!Number.isFinite(price) || price <= 0)
         return J({ error: "That booking length is not available for this booth." }, 400);
-      const total = Math.round(price * qty * 100) / 100;
+
       const business = textField(b, "business", 100);
       const when = new Date().toISOString();
       let saved;
@@ -189,10 +195,10 @@ export async function onRequest({ request: r, env, params }) {
         // The capacity check and insertion are one statement, so simultaneous requests cannot both take the last booth.
         saved = await db.prepare(
           "INSERT INTO bookings (event_id, booth_type, duration, total, name, business, phone, email, social, category, qty, note, status, terms_at, terms_ver) " +
-          "SELECT e.id,?,?,?,?,?,?,?,?,?,?,?, CASE WHEN e.slots > 0 AND (SELECT COALESCE(SUM(qty),0) FROM bookings WHERE event_id = e.id AND status NOT IN " + NOT_HELD + ") + ? > e.slots " +
-          "THEN 'Waitlist' WHEN e.apply=1 THEN 'Applied' ELSE 'New' END,?,? FROM events e WHERE e.id=? AND e.end_date>=? AND e.booths=? AND e.apply=? RETURNING status"
-        ).bind(booth.name, duration, total, name, business, phone, email, social, category, qty, note,qty,
-          terms ? when : "", terms ? String(terms.ver || "") : "",ev.id,today,ev.booths,ev.apply).first();
+          "SELECT e.id,?,?,?,?,?,?,?,?,?,?,?, CASE WHEN NOT " + fitsSql("e","requested") + " " +
+          "THEN 'Waitlist' WHEN e.apply=1 THEN 'Applied' ELSE 'New' END,?,? FROM events e CROSS JOIN (SELECT NULL AS id, ? AS duration, ? AS qty) requested WHERE e.id=? AND e.end_date>=? AND e.booths=? AND e.apply=? AND e.start_date=? AND e.end_date=? RETURNING status"
+        ).bind(booth.name, duration, total, name, business, phone, email, social, category, qty, note,
+          terms ? when : "", terms ? String(terms.ver || "") : "",duration,qty,ev.id,today,ev.booths,ev.apply,ev.start_date,ev.end_date).first();
       } catch (err) {
         if (/no (?:such )?(?:column|table)|has no column/i.test(String(err.message)))
           return J({ error: "Online booking is temporarily unavailable. Please contact us to reserve a booth." }, 503);
