@@ -9,14 +9,14 @@ export function bookingDates(b) {
 // Only generated numeric/reference fields enter this PDF; international booking details remain in the email.
 export function receiptPdf(b) {
   if (!Number.isSafeInteger(Number(b.id)) || Number(b.id)<1 || !Number.isFinite(Number(b.total)) || Number(b.total)<0) throw new Error('Invalid receipt details');
-  const lines = ['Backyard Events SG','PAYMENT RECEIPT',`Receipt / booking reference: BYE-${b.id}`,`Amount paid: SGD ${Number(b.total).toFixed(2)}`,'Status: Paid','Balance due: SGD 0.00','Please retain this receipt with your booking confirmation email.','The accompanying email contains your event and booth details.','Thank you for booking with Backyard Events SG.'];
+  const lines = ['Backyard Events SG','PAYMENT RECEIPT',`Receipt / booking reference: BOOK-${b.id}`,`Amount paid: SGD ${Number(b.total).toFixed(2)}`,'Status: Paid','Balance due: SGD 0.00','Please retain this receipt with your booking confirmation email.','The accompanying email contains your event and booth details.','Thank you for booking with Backyard Events SG.'];
   const stream = 'BT /F1 12 Tf 50 780 Td 24 TL\n' + lines.map((line,i)=>(i?'T* ':'')+'('+line.replace(/[\\()]/g,'\\$&')+') Tj').join('\n')+'\nET';
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
   let pdf='%PDF-1.4\n', offsets=[0];
   objects.forEach((o,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${o}\nendobj\n`;});
   const start=pdf.length;
   pdf+=`xref\n0 ${offsets.length}\n0000000000 65535 f \n`+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF\n`;
-  return {filename:`Backyard-Events-Receipt-BYE-${b.id}.pdf`,content:btoa(pdf),content_type:'application/pdf'};
+  return {filename:`Backyard-Events-Receipt-BOOK-${b.id}.pdf`,content:btoa(pdf),content_type:'application/pdf'};
 }
 export function paymentEmail(b) {
   const amount=Number(b.total).toFixed(2);
