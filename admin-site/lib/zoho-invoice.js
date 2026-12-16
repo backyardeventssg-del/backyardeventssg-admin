@@ -46,7 +46,7 @@ export async function sendPaidInvoice(env,db,bid){
   const verified=(await api('/invoices/'+state.invoice_id)).invoice;
   if(verified?.status!=='paid'||verified.currency_code!=='SGD'||cents(verified.total)!==cents(amount)||Number(verified.balance)!==0)throw Error('invoice_payment_needs_review');
   await stage('sending_email');
-  await api('/invoices/'+state.invoice_id+'/email','POST',{send_from_org_email_id:false,to_mail_ids:[b.email],subject:`Paid invoice ${ref} - Backyard Events SG`,body:paymentEmail(b).html+'<p>Your paid invoice is attached for your records. No further payment is required.</p>'});
+  await api('/invoices/'+state.invoice_id+'/email','POST',{send_from_org_email_id:false,to_mail_ids:[b.email],subject:'Paid invoice – Backyard Events SG',body:paymentEmail(b).html+'<p>Your paid invoice is attached for your records. No further payment is required.</p>'});
   state.status='sent';state.stage='complete';await save();
   await logNotice(db,{kind:'invoice',ref,result:'Zoho paid invoice emailed.',body:'Booking '+bid});
   return {status:'sent',invoice_number:ref};
