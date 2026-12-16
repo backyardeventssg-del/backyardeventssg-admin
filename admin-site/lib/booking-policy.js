@@ -30,7 +30,7 @@ export function moneyCents(value) {
 export function paymentMatches(booking, payment) {
   return !!booking?.pay_id && !!payment && typeof payment === "object" &&
     payment.id === booking.pay_id &&
-    payment.reference_number === "BYE-" + booking.id &&
+    ["BOOK-" + booking.id, "BYE-" + booking.id].includes(payment.reference_number) &&
     typeof payment.currency === "string" && payment.currency.toUpperCase() === "SGD" &&
     moneyCents(payment.amount) !== null && moneyCents(payment.amount) === moneyCents(booking.total);
 }
@@ -71,7 +71,7 @@ export async function confirmPayment(db, booking, payment) {
   if (latest?.status==="Paid" && latest.pay_id===payment.id) return {paid:true,confirmed:true,changed:false};
 
   // Keep evidence of received money without promising a booth that is not available.
-  const note = {at:new Date().toISOString(),kind:"review",ref:"BYE-"+booking.id,
+  const note = {at:new Date().toISOString(),kind:"review",ref:"BOOK-"+booking.id,
     result:"Payment received; booking needs review before a booth can be confirmed.",
     body:"Booking "+booking.id+"; check status, event capacity, dates and payment link.",
     payment_request_id:booking.pay_id,amount:payment.amount,currency:payment.currency};

@@ -39,7 +39,7 @@ export async function notifyWaitlist(env, db, eventId, {retry=false,after=0}={})
         booking_id:booking.id,event_id:event.id,payload:{from:env.MAIL_FROM,to:[booking.email],
           subject:"Space may be available at "+event.title,
           text:`Hi ${booking.name},\n\nSpace may now be available at ${event.title} (${event.start_date} to ${event.end_date}). You requested ${booking.qty} booth(s).\n\n`+
-            `Please contact the organiser about your existing waitlist request BYE-${booking.id} if you are still interested. Your place is not reserved or confirmed until the organiser approves it. Availability can change.\n\n`+
+            `Please contact the organiser about your existing waitlist request BOOK-${booking.id} if you are still interested. Your place is not reserved or confirmed until the organiser approves it. Availability can change.\n\n`+
             `Event details and contact options: ${url}\n\nPlease do not submit a second request for the same event. This alert does not take a payment.\n\nBackyard Events SG`}};
     }
     const old=booking.notice;

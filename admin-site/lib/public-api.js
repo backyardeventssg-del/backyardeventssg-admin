@@ -243,7 +243,12 @@ export async function onRequest({ request: r, env, params }) {
         const response=await hpGet(env,"/payment-requests/"+encodeURIComponent(rid));
         if (!response.ok) throw new Error("Provider unavailable");
         const result=await applyPayment(env,db,b,response.j);
-        if (result.confirmed) return page("Payment received","Thank you. Your booth is confirmed. We'll be in touch on WhatsApp with the next details.");
+        if (result.confirmed) {
+          let invoiceStatus='';
+          try { const row=await db.prepare("SELECT value FROM settings WHERE key=?").bind('zoho_invoice_BYE_'+b.id).first(); invoiceStatus=JSON.parse(row?.value||'{}').status||''; } catch { /* confirmation remains available if invoice history is unavailable */ }
+          const invoiceMessage=invoiceStatus==='sent'?'Your paid invoice has been emailed to the address used for your booking. Please check your inbox and spam folder.':invoiceStatus==='review'?'Your booking is confirmed. Your invoice email needs a check by our team; please contact us if it has not arrived.':'Your booking confirmation and paid invoice are sent by email separately. If they have not arrived, please check your spam folder or contact us.';
+          return page("Payment received","Thank you! Your booth booking is confirmed.</p><p>"+invoiceMessage+"</p><p>Our team will contact you via WhatsApp with load-in instructions and event arrangements closer to the event date.</p><p>If any booking details look incorrect, please reply to your WhatsApp conversation with our team.");
+        }
         if (result.review) return page("Payment received — review needed","Your payment was received. Please contact us to check availability; your booth is not yet confirmed.");
       } catch {
         try { await logNotice(db,{kind:"return",result:"Payment check needs attention.",body:"Booking "+b.id}); } catch { /* do not reveal private details */ }
@@ -273,7 +278,7 @@ export async function onRequest({ request: r, env, params }) {
         if (f.get("status")!=="completed") return J({ok:true,ignored:true});
         ref=f.get("reference_number"); rid=f.get("payment_request_id");
       }
-      const bid=typeof ref==="string" && /^BYE-([1-9]\d*)$/.exec(ref)?.[1];
+      const bid=typeof ref==="string" && /^(?:BOOK|BYE)-([1-9]\d*)$/.exec(ref)?.[1];
       if (!bid || typeof rid!=="string" || !rid) return J({error:"Missing payment identity."},400);
       const b=await db.prepare("SELECT * FROM bookings WHERE id=?").bind(bid).first();
       if (!b || b.pay_id!==rid) return J({error:"Payment request does not match the booking."},409);

@@ -29,7 +29,7 @@ export async function sendPaidInvoice(env,db,bid){
   const orgs=await api('/organizations');
   const org=(orgs.organizations||[]).find(o=>String(o.organization_id)===String(env.ZOHO_ORGANIZATION_ID));
   if(!org||org.currency_code!=='SGD'||org.is_org_active===false)throw Error('organisation_or_currency_mismatch');
-  const ref='BYE-'+bid,amount=Number(Number(b.total).toFixed(2));
+  const ref='INV-'+String(bid).padStart(5,'0'),amount=Number(Number(b.total).toFixed(2));
   const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Singapore',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   await stage('creating_contact');
   const customer=await api('/contacts','POST',{contact_name:`${String(b.business||b.name).slice(0,100)} (${ref})`,contact_type:'customer',contact_persons:[{first_name:String(b.name).slice(0,100),email:b.email,is_primary_contact:true}]});
@@ -46,12 +46,12 @@ export async function sendPaidInvoice(env,db,bid){
   const verified=(await api('/invoices/'+state.invoice_id)).invoice;
   if(verified?.status!=='paid'||verified.currency_code!=='SGD'||cents(verified.total)!==cents(amount)||Number(verified.balance)!==0)throw Error('invoice_payment_needs_review');
   await stage('sending_email');
-  await api('/invoices/'+state.invoice_id+'/email','POST',{send_from_org_email_id:false,to_mail_ids:[b.email],subject:`Paid invoice ${ref} - Backyard Events SG`,body:paymentEmail(b).html+'<p>Your paid invoice is attached for your records. No further payment is required.</p>'});
+  await api('/invoices/'+state.invoice_id+'/email','POST',{send_from_org_email_id:false,to_mail_ids:[b.email],subject:'Paid invoice – Backyard Events SG',body:paymentEmail(b).html+'<p>Your paid invoice is attached for your records. No further payment is required.</p>'});
   state.status='sent';state.stage='complete';await save();
   await logNotice(db,{kind:'invoice',ref,result:'Zoho paid invoice emailed.',body:'Booking '+bid});
   return {status:'sent',invoice_number:ref};
  }catch(e){
-  if(claimed){state.status='review';state.error=/^(provider_http_|authentication_failed|organisation_or_currency_mismatch|invoice_total_or_currency_mismatch|invoice_payment_needs_review|invalid_provider_id)/.test(String(e.message))?e.message:'request_failed_or_result_unknown';try{await save();await logNotice(db,{kind:'invoice',ref:'BYE-'+bid,result:'Zoho invoice needs review at '+state.stage+'. No automatic repeat.',body:'Check Zoho before retrying this booking.'});}catch{}}
+  if(claimed){state.status='review';state.error=/^(provider_http_|authentication_failed|organisation_or_currency_mismatch|invoice_total_or_currency_mismatch|invoice_payment_needs_review|invalid_provider_id)/.test(String(e.message))?e.message:'request_failed_or_result_unknown';try{await save();await logNotice(db,{kind:'invoice',ref:'INV-'+String(bid).padStart(5,'0'),result:'Zoho invoice needs review at '+state.stage+'. No automatic repeat.',body:'Check Zoho before retrying this booking.'});}catch{}}
   return {status:'review'};
  }
 }

@@ -221,7 +221,7 @@ export async function onRequest({ request: r, env, params }) {
       const claimed=await db.prepare("INSERT INTO settings(key,value) SELECT ?,? FROM bookings b WHERE b.id=? AND b.pay_id=? AND b.status=? AND b.total=? " +
         "AND EXISTS (SELECT 1 FROM events e WHERE e.id=b.event_id AND " +fitsSql("e","b")+" AND "+futureSql("b","date('now','+8 hours')")+") ON CONFLICT(key) DO NOTHING")
         .bind(lock,claim,b.id,b.pay_id,b.status,b.total).run();
-      if(!claimed.meta.changes) return J({error:"A previous payment-link attempt needs review. Open HitPay reports and check reference BYE-"+b.id+" in HitPay before trying again."},409);
+      if(!claimed.meta.changes) return J({error:"A previous payment-link attempt needs review. Open HitPay reports and check booking "+b.id+" in HitPay before trying again."},409);
       const form = new URLSearchParams();
       form.set("amount", Number(b.total).toFixed(2));
       form.set("currency", "SGD");
@@ -233,7 +233,7 @@ export async function onRequest({ request: r, env, params }) {
       form.set("send_email", b.email && !env.previewConfirmed ? "true" : "false");
       form.set("send_sms", "false");
       form.set("purpose", `${b.event_title || "Event"}: ${b.qty} x ${b.booth_type || "booth"}, ${b.duration}`.slice(0, 200));
-      form.set("reference_number", "BYE-" + b.id);
+      form.set("reference_number", "BOOK-" + b.id);
       // Single-use links use a duration. Default 72 hours; change with PAY_EXPIRY_HOURS.
       const hrs = Math.min(Math.max(Number(env.PAY_EXPIRY_HOURS) || 72, 1), 24 * 60);
       form.set("expires_after", Math.ceil(hrs * 60) + " mins");
@@ -245,14 +245,14 @@ export async function onRequest({ request: r, env, params }) {
         j=await hp(env,"/payment-requests",{method:"POST",body:form});
         if(typeof j.id!=="string" || !safeWebUrl(j.url)) throw expose("HitPay did not return a valid payment link. Review the request before retrying.");
       } catch(error) {
-        const message=error.expose?error.message:"The connection to HitPay ended without a confirmed result. Check reference BYE-"+b.id+" in HitPay before trying again.";
+        const message=error.expose?error.message:"The connection to HitPay ended without a confirmed result. Check booking "+b.id+" in HitPay before trying again.";
         if(error.definitiveRejection) {
           await db.prepare("DELETE FROM settings WHERE key=? AND value=?").bind(lock,claim).run();
         } else {
           await db.prepare("UPDATE settings SET value=? WHERE key=? AND value=?")
             .bind(JSON.stringify({...JSON.parse(claim),failure:message,provider_status:error.providerStatus||null}),lock,claim).run();
         }
-        try { await logNotice(db,{kind:"payment-link",result:message,body:"Booking BYE-"+b.id+(error.definitiveRejection?"; rejected before creation. Correct the settings before retrying.":"; outcome uncertain. Retry remains blocked.")}); } catch { /* preserve the payment result if reporting fails */ }
+        try { await logNotice(db,{kind:"payment-link",result:message,body:"Booking "+b.id+(error.definitiveRejection?"; rejected before creation. Correct the settings before retrying.":"; outcome uncertain. Retry remains blocked.")}); } catch { /* preserve the payment result if reporting fails */ }
         throw expose(message);
       }
       // Keep the provider identity even if the booking changed while the request was in flight.
@@ -283,7 +283,7 @@ export async function onRequest({ request: r, env, params }) {
       const review=await db.prepare("SELECT value FROM settings WHERE key LIKE 'payment_review:%' AND json_extract(value,'$.resolved_at') IS NULL").all();
       const locks=await db.prepare("SELECT value FROM settings WHERE key LIKE 'payment_link_lock:%'").all();
       return J([...review.results.map(r=>JSON.parse(r.value)),...locks.results.map(r=>{
-        const x=JSON.parse(r.value);return {at:x.at,kind:"review",result:"Payment link request needs review."+(x.failure?" "+x.failure:""),body:"Reference BYE-"+x.booking_id+"; check HitPay before clearing the link lock."};
+        const x=JSON.parse(r.value);return {at:x.at,kind:"review",result:"Payment link request needs review."+(x.failure?" "+x.failure:""),body:"Booking "+x.booking_id+"; check HitPay before clearing the link lock."};
       }),...(cur?parse(cur.value,[]):[])].sort((a,b)=>b.at.localeCompare(a.at)));
     }
 
