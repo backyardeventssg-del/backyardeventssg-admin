@@ -337,7 +337,7 @@ function renderBookings(){
   $("#count").textContent=list.length+" of "+bk.length+" booking"+(bk.length===1?"":"s")+" shown";
   $("#bb").innerHTML=list.map(function(b){
     var msg=b.status==="Applied"?"Hi "+b.name+", thanks for applying for a booth at "+(b.event_title||"our event")+" with Backyard Events SG! ":b.status==="Waitlist"?"Hi "+b.name+", thanks for joining the waitlist for "+(b.event_title||"our event")+" with Backyard Events SG. ":"Hi "+b.name+", thank you for your booking request for "+b.qty+" booth(s)"+(b.booth_type?" ("+b.booth_type+")":"")+(b.duration?", "+b.duration.toLowerCase():"")+" at "+(b.event_title||"our event")+" with Backyard Events SG! "+(b.total?"The total is $"+b.total+". ":"");
-    return'<tr><td>'+esc((b.created_at||"").slice(0,16))+'</td><td>'+esc(b.event_title)+(b.booth_type||b.duration?'<br><small>'+esc([b.booth_type,b.duration].filter(Boolean).join(', '))+'</small>':'')+'</td><td><b>'+esc(b.name)+'</b><br>'+esc(b.business)+(b.category?'<br><span class="tag">'+esc(b.category)+'</span>':'')+(b.note?'<br><i>'+esc(b.note)+'</i>':'')+(b.terms_at?'<br><small>Terms accepted '+esc(b.terms_at.slice(0,10))+'</small>':'')+'</td><td>'+esc(b.phone)+'<br>'+esc(b.email)+(b.social?'<br>'+soc(b.social):'')+'</td><td>'+b.qty+(b.total?'<br><small>$'+b.total+'</small>':'')+'</td>'+
+    return'<tr><td>'+esc((b.created_at||"").slice(0,16))+'</td><td>'+esc(b.event_title)+(bookingExtras(b)?'<br><small>Add-ons: '+esc(bookingExtras(b))+'</small>':'')+(b.booth_type||b.duration?'<br><small>'+esc([b.booth_type,b.duration].filter(Boolean).join(', '))+'</small>':'')+'</td><td><b>'+esc(b.name)+'</b><br>'+esc(b.business)+(b.category?'<br><span class="tag">'+esc(b.category)+'</span>':'')+(b.note?'<br><i>'+esc(b.note)+'</i>':'')+(b.terms_at?'<br><small>Terms accepted '+esc(b.terms_at.slice(0,10))+'</small>':'')+'</td><td>'+esc(b.phone)+'<br>'+esc(b.email)+(b.social?'<br>'+soc(b.social):'')+'</td><td>'+b.qty+(b.total?'<br><small>$'+b.total+'</small>':'')+'</td>'+
     '<td><select class="s-'+b.status+'" onchange="setSt('+b.id+',this.value)">'+opts(STAT,b.status)+'</select>'+(b.business&&(b.status==="Approved"||b.status==="Paid")?'<label class="chk2"><input type="checkbox" '+(b.show_public?'checked ':'')+'onchange="setShow('+b.id+',this.checked)">Show on event page</label>':'')+'</td>'+
     '<td style="white-space:nowrap"><a class="b wa sm" target="_blank" rel="noopener" href="https://wa.me/'+waNum(b.phone)+'?text='+encodeURIComponent(msg)+'">WhatsApp</a> '+paymentControl(b)+' '+deleteControl(b)+'</td></tr>'}).join("")||'<tr><td colspan="7">'+(bk.length?'No bookings match these filters.':'No bookings yet.')+'</td></tr>';
 }
@@ -427,8 +427,15 @@ function addBooth(b){
  '<div class="tableOption"><label>Size<input class="bs" maxlength="40" value="'+q(b.size)+'" placeholder="e.g. 1.2 m x 0.6 m"></label><label>Chairs included<input class="bc" type="number" min="0" max="100" step="1" value="'+q(b.chairs==null?'':b.chairs)+'" placeholder="Optional"></label><label'+(legacy?' hidden':'')+'>Pricing<select class="bm" onchange="pricingMode(this)"><option value="daily"'+(!legacy?' selected':'')+'>Per day</option>'+(legacy?'<option value="legacy" selected>Weekend / Full week</option>':'')+'</select></label></div>'+
  '<div class="dailyPrice"'+(legacy?' hidden':'')+'><label>Price per day (S$)<input class="bd" type="number" min="0.01" max="1000000" step="0.01" value="'+q(b.daily==null?'':b.daily)+'"'+(!legacy?' required':'')+'></label></div>'+
  '<div class="legacyPrice"'+(!legacy?' hidden':'')+'><label>Weekend (S$)<input class="bw" type="number" min="0" step="0.01" value="'+q(b.weekend||'')+'"></label><label>Full week (S$)<input class="bk" type="number" min="0" step="0.01" value="'+q(b.week||'')+'"></label><p class="hint">Enter a weekend price, a full-week price, or both. Leave a price empty if it is not offered.</p></div>';
- $('#booths').appendChild(d);
+ d.insertAdjacentHTML('beforeend','<section class="extras"><h4>Optional add-ons</h4><p class="hint">Customers choose these at checkout. Prices are per item for the whole booking, not per day. Maximum quantity is per booth.</p><div class="extraRows"></div><button type="button" class="g sm" onclick="addExtra(this.parentNode)">+ Add an add-on</button></section>');
+ $('#booths').appendChild(d);(b.addons||[]).forEach(function(a){addExtra(d.querySelector('.extras'),a)});
 }
+function addExtra(section,a){
+ a=a||{};var row=document.createElement('div');row.className='extraRow tableOption';
+ row.innerHTML='<label>Add-on name<input class="an" required maxlength="80" placeholder="e.g. Extra chair" value="'+q(a.name)+'"></label><label>Price per item (S$)<input class="ap" required type="number" min="0" max="1000000" step="0.01" value="'+q(a.price==null?'':a.price)+'"></label><label>Maximum per booth<input class="am" required type="number" min="1" max="100" step="1" value="'+q(a.max==null?1:a.max)+'"></label><button class="g sm" type="button">Remove add-on</button>';
+ row.querySelector('button').onclick=function(){row.remove()};section.querySelector('.extraRows').appendChild(row);
+}
+function bookingExtras(b){try{return JSON.parse(b.addons||'[]').map(function(a){return a.quantity+' x '+a.name+' (S$'+Number(a.total).toFixed(2)+')'}).join('; ')}catch(e){return ''}}
 function collectBooths(){
  var seen=new Set();return [].map.call(document.querySelectorAll('.boothGroup'),function(g){
   var b={name:g.querySelector('.bn').value.trim(),size:g.querySelector('.bs').value.trim()},chairs=g.querySelector('.bc').value;
@@ -436,6 +443,7 @@ function collectBooths(){
   if(chairs!=='')b.chairs=Number(chairs);
   if(g.querySelector('.bm').value==='daily')b.daily=Number(g.querySelector('.bd').value);
   else{b.weekend=Number(g.querySelector('.bw').value)||0;b.week=Number(g.querySelector('.bk').value)||0;}
+  b.addons=Array.from(g.querySelectorAll('.extraRow')).map(function(row){return {name:row.querySelector('.an').value.trim(),price:Number(row.querySelector('.ap').value),max:Number(row.querySelector('.am').value)}});
   return b;
  });
 }
@@ -464,7 +472,7 @@ async function saveEv(ev){
       for(var file of $(pair[0]).files)added.push({key:await upload(await shrink(file)),kind:pair[1]});
     var booths=collectBooths();
     if(!booths.length)throw new Error("Add at least one booth type so vendors can see the price upfront.");
-    if(booths.some(function(b){return !b.weekend&&!b.week}))throw new Error("Add a price for each offered table option.");
+    if(booths.some(function(b){return !b.daily&&!b.weekend&&!b.week}))throw new Error("Add a price for each offered table option.");
     var o=Object.fromEntries(new FormData(f).entries());o.booths=booths;o.images=imgs.concat(added);o.apply=f.elements.apply.checked;
     waitlistFeedback(await api(editing?"events/"+editing:"events",editing?"PUT":"POST",o));
     resetForm();await load();show("events");
@@ -618,13 +626,15 @@ async function importContacts(){
   for(var c of add)await api("contacts","POST",c);load();
 }
 function csv(rows,name){
-  var t=rows.map(function(r){return r.map(function(c){var s=String(c==null?"":c);if(typeof c!=="number"&&/^[\s\uFEFF]*[=+\-@＝＋－＠]/.test(s))s="\t"+s.trimStart();return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
+  var t=rows.map(function(r){return r.map(function(c){var s=String(c==null?"":c);if(typeof c!=="number"&&/^[\s\uFEFF]*[=+\-@=+-@]/.test(s))s="\t"+s.trimStart();return'"'+s.replace(/"/g,'""')+'"'}).join(",")}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=name;a.click()}
 function exportContacts(){csv([["Name","Brand","Brand category","Phone","Email","Instagram / Facebook","Notes"]].concat(cts.map(function(c){return[c.name,c.business,c.category,c.phone,c.email,c.social,c.notes]})),"contacts.csv")}
-function exportCsv(){csv([["Received","Event","Booth type","Booking length","Total (S$)","Name","Business","Brand category","Phone","Email","Instagram / Facebook","Booths","Note","Status"]].concat(bk.map(function(b){return[b.created_at,b.event_title,b.booth_type,b.duration,b.total,b.name,b.business,b.category,b.phone,b.email,b.social,b.qty,b.note,b.status]})),"bookings.csv")}
+function exportCsv(){csv([["Received","Event","Booth type","Booking length","Add-ons","Total (S$)","Name","Business","Brand category","Phone","Email","Instagram / Facebook","Booths","Note","Status"]].concat(bk.map(function(b){return[b.created_at,b.event_title,b.booth_type,b.duration,bookingExtras(b),b.total,b.name,b.business,b.category,b.phone,b.email,b.social,b.qty,b.note,b.status]})),"bookings.csv")}
 
 renderThumbs();
 if(PW)api("ping").then(start).catch(function(){sessionStorage.removeItem("pw")});
 </script>
 </body>
 </html>
+
+

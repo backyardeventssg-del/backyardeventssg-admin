@@ -1,3 +1,4 @@
+import {validateAddons} from '../../lib/booking-addons.js';
 import {sendPaidInvoice} from "../../lib/zoho-invoice.js";
 import { paymentEmail } from "../../lib/payment-email.js";
 import {fitsSql, peakSql, futureSql, isDaily} from "../../lib/daily-booking.js";
@@ -68,6 +69,7 @@ function validateEvent(e) {
     if (!b || typeof b.name !== "string" || !b.name.trim() || b.name.length > 60 || names.has(b.name.trim().toLowerCase()))
       throw inputError("Each booth type needs a different name of up to 60 characters.");
     names.add(b.name.trim().toLowerCase());
+    validateAddons(b.addons);
     if(b.group!==undefined || b.option!==undefined){
       if(typeof b.group!=="string"||!b.group.trim()||b.group.length>60||(typeof b.option!=="string"||!b.option.trim()||b.option.length>60)) throw inputError("Choose a valid booth type and table option.");
       const key=b.group.trim().toLowerCase()+"/"+b.option;
@@ -89,7 +91,7 @@ function validateEvent(e) {
 
 function evFields(e) {
   const booths = (Array.isArray(e.booths) ? e.booths : []).slice(0, 36).map((b) => ({
-    name: String(b.name || "").trim().slice(0, 60), size: String(b.size || "").slice(0, 40),
+    addons:validateAddons(b.addons), name: String(b.name || "").trim().slice(0, 60), size: String(b.size || "").slice(0, 40),
     weekend: +b.weekend || 0, week: +b.week || 0, details: T(b.details,300),
     ...(isDaily(b)?{daily:Number(b.daily)}:{}), ...(b.chairs!==undefined?{chairs:b.chairs}:{}),
     ...(b.group?{group:b.group.trim(),option:b.option}:{}),
@@ -456,3 +458,5 @@ export async function onRequest({ request: r, env, params }) {
     return J({ error: "Something went wrong on our side." }, 500);
   }
 }
+
+

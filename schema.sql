@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   event_id INTEGER NOT NULL,
   booth_type TEXT DEFAULT '',
+  addons TEXT NOT NULL DEFAULT '[]',
   duration TEXT DEFAULT '',      -- Weekend / Full week
   total INTEGER DEFAULT 0,       -- price x booths, worked out by the server
   name TEXT NOT NULL,
@@ -79,3 +80,5 @@ CREATE TABLE IF NOT EXISTS subscribers (
   phone TEXT NOT NULL UNIQUE,   -- digits only, with country code
   created_at TEXT DEFAULT (datetime('now'))
 );
+
+

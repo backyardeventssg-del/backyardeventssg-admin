@@ -1,3 +1,4 @@
+import {addonItems,addonText} from './booking-addons.js';
 import {bookingDates,paymentEmail} from './payment-email.js';
 import {logNotice} from './booking-policy.js';
 const config=['ZOHO_CLIENT_ID','ZOHO_CLIENT_SECRET','ZOHO_ORGANIZATION_ID','ZOHO_REFRESH_TOKEN'];
@@ -35,8 +36,8 @@ export async function sendPaidInvoice(env,db,bid){
   const customer=await api('/contacts','POST',{contact_name:`${String(b.business||b.name).slice(0,100)} (${ref})`,contact_type:'customer',contact_persons:[{first_name:String(b.name).slice(0,100),email:b.email,is_primary_contact:true}]});
   state.customer_id=safeId(customer.contact?.contact_id);await save();
   await stage('creating_invoice');
-  const description=`Market: ${b.t}\nDate: ${bookingDates(b)}\nVenue: ${b.v||'To be confirmed'}\nBooth: ${b.qty||1} x ${b.booth_type} (${b.duration})`;
-  const created=await api('/invoices?send=false&ignore_auto_number_generation=true','POST',{customer_id:state.customer_id,invoice_number:ref,reference_number:ref,date,line_items:[{name:'Event booth booking',description,rate:amount,quantity:1}],notes:'Payment already received through HitPay. No further payment is required.'});
+  const description=`Market: ${b.t}\nDate: ${bookingDates(b)}\nVenue: ${b.v||'To be confirmed'}\nBooth: ${b.qty||1} x ${b.booth_type} (${b.duration})`+(addonText(b)?`\nAdd-ons: ${addonText(b)}`:'');
+  const created=await api('/invoices?send=false&ignore_auto_number_generation=true','POST',{customer_id:state.customer_id,invoice_number:ref,reference_number:ref,date,line_items:[{name:'Event booth booking',description,rate:(Math.round(amount*100)-addonItems(b).reduce((n,a)=>n+Math.round(a.total*100),0))/100,quantity:1},...addonItems(b).map(a=>({name:a.name,rate:a.price,quantity:a.quantity}))],notes:'Payment already received through HitPay. No further payment is required.'});
   const invoice=created.invoice;state.invoice_id=safeId(invoice?.invoice_id);state.invoice_number=ref;await save();
   if(invoice.currency_code!=='SGD'||cents(invoice.total)!==cents(amount)||invoice.invoice_number!==ref)throw Error('invoice_total_or_currency_mismatch');
   await stage('recording_payment');
@@ -46,7 +47,7 @@ export async function sendPaidInvoice(env,db,bid){
   const verified=(await api('/invoices/'+state.invoice_id)).invoice;
   if(verified?.status!=='paid'||verified.currency_code!=='SGD'||cents(verified.total)!==cents(amount)||Number(verified.balance)!==0)throw Error('invoice_payment_needs_review');
   await stage('sending_email');
-  await api('/invoices/'+state.invoice_id+'/email','POST',{send_from_org_email_id:false,to_mail_ids:[b.email],subject:'Paid invoice – Backyard Events SG',body:paymentEmail(b).html+'<p>Your paid invoice is attached for your records. No further payment is required.</p>'});
+  await api('/invoices/'+state.invoice_id+'/email','POST',{send_from_org_email_id:false,to_mail_ids:[b.email],subject:'Paid invoice - Backyard Events SG',body:paymentEmail(b).html+'<p>Your paid invoice is attached for your records. No further payment is required.</p>'});
   state.status='sent';state.stage='complete';await save();
   await logNotice(db,{kind:'invoice',ref,result:'Zoho paid invoice emailed.',body:'Booking '+bid});
   return {status:'sent',invoice_number:ref};
@@ -55,3 +56,5 @@ export async function sendPaidInvoice(env,db,bid){
   return {status:'review'};
  }
 }
+
+
