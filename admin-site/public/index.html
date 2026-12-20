@@ -401,16 +401,16 @@ async function checkPay(id){
 }
 
 /* ---------- current events ---------- */
-function todayIso(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function todayIso(){return new Date(Date.now()+8*60*60*1000).toISOString().slice(0,10)}
 function renderEvents(){
   var t=todayIso(),m=$("#feShow").value;
-  var list=evs.filter(function(e){return m==="all"||(m==="archived"?!!e.archived:!e.archived&&(m==="up"?e.end_date>=t:e.end_date<t))});
+  var list=evs.filter(function(e){return !e.removed&&(m==="all"||(m==="archived"?!!e.archived:!e.archived&&(m==="up"?e.end_date>=t:e.end_date<t)))});
   $("#evCards").innerHTML=list.map(function(e){
     var n=bk.filter(function(b){return b.event_id===e.id&&b.status!=="Cancelled"}).length,pct=e.slots?Math.min(100,Math.round(e.booked/e.slots*100)):0;
     return'<div class="ev"><h3>'+esc(e.title)+(e.archived?' <span class="tag">Archived</span>':'')+'</h3><p>'+esc(e.start_date)+' to '+esc(e.end_date)+'<br>'+esc(e.venue)+'</p><p><span class="tag">'+esc(e.kind)+'</span> '+(e.theme?'<span class="tag" style="background:#ff9fd5">'+esc(e.theme)+'</span> ':'')+(e.apply?'<span class="tag" style="background:#d3a4f2">By application</span>':'')+'</p>'+
     (e.slots?'<div class="meter"><div style="width:'+pct+'%"></div></div><p>'+e.booked+' of '+e.slots+' booths booked</p>':'')+
     '<p>'+n+' booking request'+(n===1?'':'s')+' &middot; '+e.booths.length+' table option'+(e.booths.length===1?'':'s')+' &middot; '+e.images.length+' photo'+(e.images.length===1?'':'s')+'</p>'+
-    '<div class="act"><button class="sm" onclick="viewBookings('+e.id+')">View bookings</button><button class="g sm" onclick="editEv('+e.id+')">Edit</button>'+(e.pack_token?'<button class="g sm" onclick="copyPack('+e.id+',this)">Copy vendor info link</button>':'')+'<button class="g sm" onclick="msgEvent('+e.id+')">Message vendors</button><button class="g sm" onclick="archiveEv('+e.id+','+(!e.archived)+')">'+(e.archived?'Restore':'Archive')+'</button><button class="g sm" onclick="delEv('+e.id+')">Delete</button></div></div>'}).join("")||'<p class="hint">'+(evs.length?'No events in this view.':'No events yet. Press "Add an event" to create your first one.')+'</p>';
+    '<div class="act"><button class="sm" onclick="viewBookings('+e.id+')">View bookings</button><button class="g sm" onclick="editEv('+e.id+')">Edit</button>'+(e.pack_token?'<button class="g sm" onclick="copyPack('+e.id+',this)">Copy vendor info link</button>':'')+'<button class="g sm" onclick="msgEvent('+e.id+')">Message vendors</button><button class="g sm" onclick="archiveEv('+e.id+','+(!e.archived)+')">'+(e.archived?'Restore':'Archive')+'</button><button class="g sm" onclick="delEv('+e.id+')">Delete</button>'+(e.end_date<t?'<button class="g sm" onclick="removeListing('+e.id+')">Permanently remove listing</button>':'')+'</div></div>'}).join("")||'<p class="hint">'+(evs.length?'No events in this view.':'No events yet. Press "Add an event" to create your first one.')+'</p>';
 }
 function copyPack(id,btn){
   var e=evs.find(function(x){return x.id===id}),base=((site&&site.siteUrl)||"").replace(/\/$/,"");
@@ -421,6 +421,10 @@ async function archiveEv(id,archived){
  var message=archived?'Archive this event? It will be hidden from public listings and closed to new bookings. Existing booking records and issued payment links will be kept.':'Restore this event to public listings? Future dates will accept bookings again.';
  if(!confirm(message))return;
  try{await api('events/'+id+'/archive','PUT',{archived:archived});await load()}catch(e){alert(e.message)}
+}
+async function removeListing(id){
+ if(!confirm("Permanently remove this ended event from all event lists? It cannot be restored here. All booking, payment and invoice history will be kept in Bookings."))return;
+ try{await api('events/'+id+'/remove-listing','DELETE');await load()}catch(e){alert(e.message)}
 }
 async function delEv(id){if(confirm("Delete this event? Events with bookings must be kept for your records. Uploaded photos will be kept.")){try{await api("events/"+id,"DELETE");await load()}catch(e){alert(e.message)}}}
 
@@ -641,7 +645,6 @@ if(PW)api("ping").then(start).catch(function(){sessionStorage.removeItem("pw")})
 </script>
 </body>
 </html>
-
 
 
 

@@ -186,6 +186,18 @@ export async function onRequest({ request: r, env, params }) {
     // ---- everything below needs the password ----
     if (!admin) return J({ error: "Wrong or missing password." }, 401);
 
+    if (a === "events" && id && ["PUT","DELETE"].includes(m)) {
+      const removed=await db.prepare("SELECT 1 FROM settings WHERE key=? AND json_extract(value,'$.removed')=1").bind("event_archived:"+id).first();
+      if(removed)return J({error:"This event listing was permanently removed. Its booking history is still available."},409);
+    }
+    if (a === "events" && id && sub === "remove-listing" && m === "DELETE") {
+      const event=await db.prepare("SELECT id FROM events WHERE id=?").bind(id).first();
+      if(!event)return J({error:"Event not found."},404);
+      const result=await db.prepare("INSERT INTO settings(key,value) SELECT 'event_archived:'||id,? FROM events WHERE id=? AND end_date < date('now','+8 hours') ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        .bind(JSON.stringify({removed:true,removed_at:new Date().toISOString()}),id).run();
+      if(!result.meta.changes)return J({error:"Permanent removal is available only after the event ends (Singapore time). Use Archive for now."},409);
+      return J({ok:true});
+    }
     if (a === "events" && id && sub === "archive" && m === "PUT") {
       const {archived}=await readJson(r);
       if(typeof archived!=="boolean")return J({error:"Choose archive or restore."},400);
@@ -301,7 +313,7 @@ export async function onRequest({ request: r, env, params }) {
     if (a === "events" && m === "GET") {
       const { results } = await db
         .prepare(
-          `SELECT e.*, EXISTS(SELECT 1 FROM settings WHERE key='event_archived:'||e.id) AS archived, ${peakSql("e")} AS booked
+          `SELECT e.*, EXISTS(SELECT 1 FROM settings WHERE key='event_archived:'||e.id AND json_extract(value,'$.removed')=1) AS removed, EXISTS(SELECT 1 FROM settings WHERE key='event_archived:'||e.id) AS archived, ${peakSql("e")} AS booked
            FROM events e ORDER BY start_date`
         ).all();
       return J(results.map(evOut));
@@ -468,7 +480,6 @@ export async function onRequest({ request: r, env, params }) {
     return J({ error: "Something went wrong on our side." }, 500);
   }
 }
-
 
 
 
