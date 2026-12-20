@@ -186,6 +186,16 @@ export async function onRequest({ request: r, env, params }) {
     // ---- everything below needs the password ----
     if (!admin) return J({ error: "Wrong or missing password." }, 401);
 
+    if (a === "events" && id && sub === "archive" && m === "PUT") {
+      const {archived}=await readJson(r);
+      if(typeof archived!=="boolean")return J({error:"Choose archive or restore."},400);
+      const event=await db.prepare("SELECT id FROM events WHERE id=?").bind(id).first();
+      if(!event)return J({error:"Event not found."},404);
+      const key="event_archived:"+event.id;
+      if(archived)await db.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING").bind(key,JSON.stringify({archived_at:new Date().toISOString()})).run();
+      else await db.prepare("DELETE FROM settings WHERE key=?").bind(key).run();
+      return J({ok:true,archived});
+    }
     if (a === "ping") {
       let upgraded = true;
       try { await db.prepare("SELECT show_public, terms_at FROM bookings LIMIT 1").first(); await db.prepare("SELECT apply, pack FROM events LIMIT 1").first(); await db.prepare("SELECT phone FROM subscribers LIMIT 1").first(); } catch { upgraded = false; }
@@ -291,7 +301,7 @@ export async function onRequest({ request: r, env, params }) {
     if (a === "events" && m === "GET") {
       const { results } = await db
         .prepare(
-          `SELECT e.*, ${peakSql("e")} AS booked
+          `SELECT e.*, EXISTS(SELECT 1 FROM settings WHERE key='event_archived:'||e.id) AS archived, ${peakSql("e")} AS booked
            FROM events e ORDER BY start_date`
         ).all();
       return J(results.map(evOut));
@@ -394,7 +404,7 @@ export async function onRequest({ request: r, env, params }) {
       const row = await db.prepare("SELECT id FROM events WHERE id = ?").bind(id).first();
       if (!row) return J({ error: "Event not found." }, 404);
       const removed = await db.prepare("DELETE FROM events WHERE id = ? AND NOT EXISTS (SELECT 1 FROM bookings WHERE event_id = ?)").bind(id, id).run();
-      if (!removed.meta.changes) return J({ error: "This event has bookings and must be kept for your records." }, 409);
+      if (!removed.meta.changes) return J({ error: "This event has bookings. Use Archive to hide it while keeping your records." }, 409);
       // Uploaded images may be used by other events or the homepage, so keep them.
       return J({ ok: true });
     }
@@ -458,5 +468,7 @@ export async function onRequest({ request: r, env, params }) {
     return J({ error: "Something went wrong on our side." }, 500);
   }
 }
+
+
 
 
