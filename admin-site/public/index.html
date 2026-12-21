@@ -15,6 +15,7 @@ h1{font-size:1.5rem;margin:0}h2{font-size:1.25rem;margin:0}h3{font-size:1rem;mar
 .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.top span{margin-right:auto}
 button,.b{font:600 .9rem system-ui;background:#181818;color:#fff;border:0;border-radius:4px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
 button.g,.b.g{background:#fff;color:#181818;border:1px solid #cfccc2}
+button.g[aria-disabled="true"]{background:#f2f2f2;color:#767676;border-color:#ddd;cursor:not-allowed}
 button.sm,.b.sm{padding:5px 10px;font-size:.82rem}
 .b.wa{background:#1fa855}
 input,select,textarea{font:inherit;padding:8px;border:1px solid #cfccc2;border-radius:4px;width:100%;background:#fff}
@@ -410,7 +411,7 @@ function renderEvents(){
     return'<div class="ev"><h3>'+esc(e.title)+(e.archived?' <span class="tag">Archived</span>':'')+'</h3><p>'+esc(e.start_date)+' to '+esc(e.end_date)+'<br>'+esc(e.venue)+'</p><p><span class="tag">'+esc(e.kind)+'</span> '+(e.theme?'<span class="tag" style="background:#ff9fd5">'+esc(e.theme)+'</span> ':'')+(e.apply?'<span class="tag" style="background:#d3a4f2">By application</span>':'')+'</p>'+
     (e.slots?'<div class="meter"><div style="width:'+pct+'%"></div></div><p>'+e.booked+' of '+e.slots+' booths booked</p>':'')+
     '<p>'+n+' booking request'+(n===1?'':'s')+' &middot; '+e.booths.length+' table option'+(e.booths.length===1?'':'s')+' &middot; '+e.images.length+' photo'+(e.images.length===1?'':'s')+'</p>'+
-    '<div class="act"><button class="sm" onclick="viewBookings('+e.id+')">View bookings</button><button class="g sm" onclick="editEv('+e.id+')">Edit</button>'+(e.pack_token?'<button class="g sm" onclick="copyPack('+e.id+',this)">Copy vendor info link</button>':'')+'<button class="g sm" onclick="msgEvent('+e.id+')">Message vendors</button><button class="g sm" onclick="archiveEv('+e.id+','+(!e.archived)+')">'+(e.archived?'Restore':'Archive')+'</button><button class="g sm" onclick="delEv('+e.id+')">Delete</button>'+(e.end_date<t?'<button class="g sm" onclick="removeListing('+e.id+')">Permanently remove listing</button>':'')+'</div></div>'}).join("")||'<p class="hint">'+(evs.length?'No events in this view.':'No events yet. Press "Add an event" to create your first one.')+'</p>';
+    '<div class="act"><button class="sm" onclick="viewBookings('+e.id+')">View bookings</button><button class="g sm" onclick="editEv('+e.id+')">Edit</button>'+(e.pack_token?'<button class="g sm" onclick="copyPack('+e.id+',this)">Copy vendor info link</button>':'')+'<button class="g sm" onclick="msgEvent('+e.id+')">Message vendors</button><button class="g sm" onclick="archiveEv('+e.id+','+(!e.archived)+')">'+(e.archived?'Restore':'Archive')+'</button><button class="g sm" onclick="delEv('+e.id+')">Delete</button><button class="g sm" aria-disabled="'+(e.end_date>=t)+'" onclick="removeListing('+e.id+')">Permanently remove listing</button></div></div>'}).join("")||'<p class="hint">'+(evs.length?'No events in this view.':'No events yet. Press "Add an event" to create your first one.')+'</p>';
 }
 function copyPack(id,btn){
   var e=evs.find(function(x){return x.id===id}),base=((site&&site.siteUrl)||"").replace(/\/$/,"");
@@ -423,8 +424,15 @@ async function archiveEv(id,archived){
  try{await api('events/'+id+'/archive','PUT',{archived:archived});await load()}catch(e){alert(e.message)}
 }
 async function removeListing(id){
- if(!confirm("Permanently remove this ended event from all event lists? It cannot be restored here. All booking, payment and invoice history will be kept in Bookings."))return;
- try{await api('events/'+id+'/remove-listing','DELETE');await load()}catch(e){alert(e.message)}
+ var e=evs.find(function(x){return x.id===id});if(!e)return;
+ if(e.end_date>=todayIso()){
+  var dateLabel=function(d){return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})};
+  var after=new Date(new Date(e.end_date+'T00:00:00Z').getTime()+86400000).toISOString().slice(0,10);
+  alert((e.start_date>todayIso()?'This event has not started yet.':'This event is still ongoing.')+'\n\nEvent dates: '+dateLabel(e.start_date)+' to '+dateLabel(e.end_date)+'.\n\nPlease remove it from '+dateLabel(after)+' onwards (Singapore time), after the event has ended. You can use Archive to hide it now.');return;
+ }
+ var history='Your booking details and payment history will stay saved. To view them, open Bookings and choose this event in the Event filter. Existing invoices will remain in Zoho Invoice under Invoices.';
+ if(!confirm('Permanently remove "'+e.title+'" from all event lists? It cannot be restored here.\n\n'+history))return;
+ try{await api('events/'+id+'/remove-listing','DELETE');await load();alert('Event listing removed.\n\nYour booking details and payment history are still saved. View them under Bookings → Event → '+e.title+'.\n\nExisting invoices are still saved in Zoho Invoice → Invoices.')}catch(e){alert(e.message)}
 }
 async function delEv(id){if(confirm("Delete this event? Events with bookings must be kept for your records. Uploaded photos will be kept.")){try{await api("events/"+id,"DELETE");await load()}catch(e){alert(e.message)}}}
 
