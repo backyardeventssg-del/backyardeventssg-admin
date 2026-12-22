@@ -1,7 +1,7 @@
 import {validateAddons} from '../../lib/booking-addons.js';
 import {sendPaidInvoice} from "../../lib/zoho-invoice.js";
 import { paymentEmail } from "../../lib/payment-email.js";
-import {fitsSql, peakSql, futureSql, isDaily} from "../../lib/daily-booking.js";
+import {fitsSql, peakSql, futureSql, isDaily, isCustom, validatePackages} from "../../lib/daily-booking.js";
 const checkoutUrl=(env,id,url)=>env.PAYMENT_REVIEW_ENABLED==="true" && env.PUBLIC_URL && id ? env.PUBLIC_URL.replace(/\/$/, "")+"/api/checkout/"+encodeURIComponent(id) : url;
 import { tryWaitlist } from "../../lib/waitlist.js";
 import { RELEASED_SQL, problem as inputError, readBytes, readJson, getSite, confirmPayment, changeBooking, paymentMatches, logNotice, safeWebUrl, imageType } from "../../lib/booking-policy.js";
@@ -79,12 +79,13 @@ function validateEvent(e) {
     for(const [field,max] of [["size",40],["details",300]])
       if(b[field]!==undefined && (typeof b[field]!=="string" || b[field].length>max)) throw inputError("Please check the booth "+field+" field.");
     if(b.chairs!==undefined && (!Number.isSafeInteger(b.chairs)||b.chairs<0||b.chairs>100)) throw inputError("Chairs must be a whole number from 0 to 100.");
+    if(b.packages!==undefined)validatePackages(b.packages,Math.round((Date.parse(e.end_date||e.start_date)-Date.parse(e.start_date))/86400000)+1);
     if(isDaily(b) && (!(["number","string"].includes(typeof b.daily)) || !/^\d+(\.\d{1,2})?$/.test(String(b.daily)))) throw inputError("Enter a daily price with up to two decimal places.");
-    const prices = isDaily(b)?[Number(b.daily)]:[Number(b.weekend || 0), Number(b.week || 0)];
+    const prices = isCustom(b)?b.packages.map(p=>Number(p.price)):isDaily(b)?[Number(b.daily)]:[Number(b.weekend || 0), Number(b.week || 0)];
     if (prices.some((p) => !Number.isFinite(p) || p < 0 || p > 1000000) || !prices.some((p) => p > 0))
       throw inputError("Each booth needs a positive price for at least one booking length.");
   }
-  if(e.booths.some(isDaily) && (Date.parse(e.end_date||e.start_date)-Date.parse(e.start_date))/86400000>365) throw inputError("Daily-priced events can span up to 366 days.");
+  if(e.booths.some(b=>isDaily(b)||isCustom(b)) && (Date.parse(e.end_date||e.start_date)-Date.parse(e.start_date))/86400000>365) throw inputError("Daily-priced events can span up to 366 days.");
   if (e.images !== undefined && (!Array.isArray(e.images) || e.images.some((i) => !i || typeof i.key !== "string" || !/^[\w./-]{1,120}$/.test(i.key))))
     throw inputError("Please choose valid uploaded images.");
 }
@@ -93,7 +94,7 @@ function evFields(e) {
   const booths = (Array.isArray(e.booths) ? e.booths : []).slice(0, 36).map((b) => ({
     addons:validateAddons(b.addons), name: String(b.name || "").trim().slice(0, 60), size: String(b.size || "").slice(0, 40),
     weekend: +b.weekend || 0, week: +b.week || 0, details: T(b.details,300),
-    ...(isDaily(b)?{daily:Number(b.daily)}:{}), ...(b.chairs!==undefined?{chairs:b.chairs}:{}),
+    ...(isCustom(b)?{packages:validatePackages(b.packages)}:isDaily(b)?{daily:Number(b.daily)}:{}), ...(b.chairs!==undefined?{chairs:b.chairs}:{}),
     ...(b.group?{group:b.group.trim(),option:b.option}:{}),
   }));
   const images = (Array.isArray(e.images) ? e.images : []).slice(0, 24)
@@ -480,6 +481,7 @@ export async function onRequest({ request: r, env, params }) {
     return J({ error: "Something went wrong on our side." }, 500);
   }
 }
+
 
 
 

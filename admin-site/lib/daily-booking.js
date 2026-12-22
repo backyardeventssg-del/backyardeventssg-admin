@@ -3,7 +3,7 @@
 const released = "('Cancelled','Waitlist','Applied','Declined')";
 export const isDaily = b => b?.daily !== undefined && b.daily !== null;
 export function selectedDates(duration) {
-  return typeof duration === 'string' && duration.startsWith('Dates: ') ? duration.slice(7).split(', ') : null;
+  return typeof duration === 'string' && duration.startsWith('Dates: ') ? duration.slice(7).split(', Package: ')[0].split(', ') : null;
 }
 export function quoteDaily(event, booth, dates, qty, today) {
   const bad = message => { throw Object.assign(new Error(message), {inputStatus:400}); };
@@ -27,7 +27,30 @@ export const fitsSql=(e,b)=>`(${e}.slots=0 OR NOT EXISTS (SELECT 1 FROM (${daysS
 export const peakSql=e=>`(SELECT COALESCE(MAX(${heldSql(e,'capacity_days.day')}),0) FROM (${daysSql(e)}) capacity_days)`;
 export const futureSql=(b,today)=>`(substr(${b}.duration,1,7)!='Dates: ' OR substr(${b}.duration,8,10)>=${today})`;
 export async function availability(db,event) {
-  if (!JSON.parse(event.booths||'[]').some(isDaily)) return null;
+  if (!JSON.parse(event.booths||'[]').some(b=>isDaily(b)||isCustom(b))) return null;
   const row=await db.prepare(`SELECT (SELECT json_group_array(json_object('date',capacity_days.day,'booked',${heldSql('e','capacity_days.day')})) FROM (${daysSql('e')}) capacity_days) AS days FROM events e WHERE e.id=?`).bind(event.id).first();
   return JSON.parse(row.days).map(r=>({date:r.date,remaining:event.slots?Math.max(0,event.slots-r.booked):null}));
 }
+
+export const isCustom = b => Array.isArray(b?.packages) && b.packages.length > 0;
+export function validatePackages(value,eventDays=366) {
+ const bad=()=>{throw Object.assign(new Error('Add custom durations with unique names, whole days within the event, and positive prices (up to two decimal places).'),{inputStatus:400});};
+ if(!Array.isArray(value)||!value.length||value.length>20)bad();
+ const seen=new Set();
+ return value.map(p=>{
+  if(!p||typeof p.name!=='string'||!p.name.trim()||p.name.length>60||/[,\r\n\x00-\x1f]/.test(p.name)||seen.has(p.name.trim().toLowerCase()))bad();
+  seen.add(p.name.trim().toLowerCase());
+  if(!Number.isSafeInteger(p.days)||p.days<1||p.days>eventDays||p.days>366||!['number','string'].includes(typeof p.price)||!/^\d+(\.\d{1,2})?$/.test(String(p.price))||Number(p.price)<=0||Number(p.price)>1000000)bad();
+  return {name:p.name.trim(),days:p.days,price:Number(p.price)};
+ });
+}
+export function quoteCustom(event,booth,name,dates,qty,today) {
+ const packages=validatePackages(booth.packages,Math.round((Date.parse(event.end_date)-Date.parse(event.start_date))/86400000)+1);
+ const p=packages.find(p=>p.name===name);
+ if(!p||!Array.isArray(dates)||dates.length!==p.days)throw Object.assign(new Error(p?'Choose exactly '+p.days+' event date(s) for '+p.name+'.':'Choose an available custom duration.'),{inputStatus:400});
+ const checked=quoteDaily(event,{daily:1},dates,qty,today);
+ const total=Math.round(p.price*100)*qty;
+ if(!Number.isSafeInteger(total))throw Object.assign(new Error('Invalid booking total.'),{inputStatus:400});
+ return {duration:checked.duration+', Package: '+p.name,total:total/100,price:p.price};
+}
+

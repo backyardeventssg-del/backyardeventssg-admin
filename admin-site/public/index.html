@@ -133,7 +133,7 @@ table select{min-width:120px}
       <h3>Booth types</h3>
       <div id="booths"></div>
       <button type="button" class="g" onclick="addBooth()">+ Add a booth option</button>
-      <p class="hint">Add one or more booth types with your own names and sizes. Choose Per day or Weekend / Full week pricing for each option. Remove any options you do not offer.</p>
+      <p class="hint">Add one or more booth types with your own names and sizes. Choose Per day, Custom durations, or Weekend / Full week pricing for each option. Remove any options you do not offer.</p>
 
       <label style="margin-top:16px">What's included<textarea name="includes" rows="4" placeholder="One item per line, e.g.&#10;1 table and 2 chairs&#10;Power point&#10;Event promotion on our social media"></textarea></label>
 
@@ -432,20 +432,28 @@ async function removeListing(id){
  }
  var history='Your booking details and payment history will stay saved. To view them, open Bookings and choose this event in the Event filter. Existing invoices will remain in Zoho Invoice under Invoices.';
  if(!confirm('Permanently remove "'+e.title+'" from all event lists? It cannot be restored here.\n\n'+history))return;
- try{await api('events/'+id+'/remove-listing','DELETE');await load();alert('Event listing removed.\n\nYour booking details and payment history are still saved. View them under Bookings → Event → '+e.title+'.\n\nExisting invoices are still saved in Zoho Invoice → Invoices.')}catch(e){alert(e.message)}
+ try{await api('events/'+id+'/remove-listing','DELETE');await load();alert('Event listing removed.\n\nYour booking details and payment history are still saved. View them under Bookings  Event  '+e.title+'.\n\nExisting invoices are still saved in Zoho Invoice  Invoices.')}catch(e){alert(e.message)}
 }
 async function delEv(id){if(confirm("Delete this event? Events with bookings must be kept for your records. Uploaded photos will be kept.")){try{await api("events/"+id,"DELETE");await load()}catch(e){alert(e.message)}}}
 
 /* ---------- add / edit event ---------- */
-function pricingMode(select){var box=select.closest('.boothGroup'),daily=select.value==='daily';box.querySelector('.dailyPrice').hidden=!daily;box.querySelector('.legacyPrice').hidden=daily;box.querySelector('.bd').required=daily;}
+function pricingMode(select){var box=select.closest('.boothGroup'),daily=select.value==='daily',custom=select.value==='custom';box.querySelector('.dailyPrice').hidden=!daily;box.querySelector('.legacyPrice').hidden=select.value!=='legacy';box.querySelector('.customPrice').hidden=!custom;box.querySelector('.bd').required=daily;box.querySelectorAll('.packageRow input').forEach(function(input){input.disabled=!custom});}
 function addBooth(b){
- b=b||{};var legacy=b.daily==null&&(b.weekend!=null||b.week!=null),d=document.createElement('div');d.className='boothGroup box';
+ b=b||{};var custom=Array.isArray(b.packages)&&b.packages.length>0,legacy=!custom&&b.daily==null&&(b.weekend!=null||b.week!=null),d=document.createElement('div');d.className='boothGroup box';
  d.innerHTML='<div class="bar"><label>Booth type name<input class="bn" maxlength="60" required value="'+q(b.name)+'" placeholder="e.g. Full table, Half table or Empty space"></label><button type="button" class="g sm" onclick="this.closest(\'.boothGroup\').remove()">Remove option</button></div>'+
- '<div class="tableOption"><label>Size<input class="bs" maxlength="40" value="'+q(b.size)+'" placeholder="e.g. 1.2 m x 0.6 m"></label><label>Chairs included<input class="bc" type="number" min="0" max="100" step="1" value="'+q(b.chairs==null?'':b.chairs)+'" placeholder="Optional"></label><label>Pricing<select class="bm" onchange="pricingMode(this)"><option value="daily"'+(!legacy?' selected':'')+'>Per day</option><option value="legacy"'+(legacy?' selected':'')+'>Weekend / Full week</option></select></label></div>'+
- '<div class="dailyPrice"'+(legacy?' hidden':'')+'><label>Price per day (S$)<input class="bd" type="number" min="0.01" max="1000000" step="0.01" value="'+q(b.daily==null?'':b.daily)+'"'+(!legacy?' required':'')+'></label><p class="hint">Vendors choose individual event dates. Booth total = price per day × number of selected days. Enter your daily rate; existing package prices are not automatically converted.</p></div>'+
+ '<div class="tableOption"><label>Size<input class="bs" maxlength="40" value="'+q(b.size)+'" placeholder="e.g. 1.2 m x 0.6 m"></label><label>Chairs included<input class="bc" type="number" min="0" max="100" step="1" value="'+q(b.chairs==null?'':b.chairs)+'" placeholder="Optional"></label><label>Pricing<select class="bm" onchange="pricingMode(this)"><option value="daily"'+(!legacy&&!custom?' selected':'')+'>Per day</option><option value="legacy"'+(legacy?' selected':'')+'>Weekend / Full week</option><option value="custom"'+(custom?' selected':'')+'>Custom durations</option></select></label></div>'+
+ '<div class="dailyPrice"'+(legacy||custom?' hidden':'')+'><label>Price per day (S$)<input class="bd" type="number" min="0.01" max="1000000" step="0.01" value="'+q(b.daily==null?'':b.daily)+'"'+(!legacy&&!custom?' required':'')+'></label><p class="hint">Vendors choose individual event dates. Booth total = price per day x number of selected days. Enter your daily rate; existing package prices are not automatically converted.</p></div>'+
  '<div class="legacyPrice"'+(!legacy?' hidden':'')+'><label>Weekend (S$)<input class="bw" type="number" min="0" step="0.01" value="'+q(b.weekend||'')+'"></label><label>Full week (S$)<input class="bk" type="number" min="0" step="0.01" value="'+q(b.week||'')+'"></label><p class="hint">Enter a weekend price, a full-week price, or both. Leave a price empty if it is not offered.</p></div>';
+ d.insertAdjacentHTML('beforeend','<section class="customPrice"'+(!custom?' hidden':'')+'><h4>Custom durations</h4><p class="hint">Set a name, number of days and total package price. Vendors choose that many event dates. For a week, enter 7 days.</p><div class="packageRows"></div><button type="button" class="g sm" onclick="addDuration(this.parentNode)">+ Add a duration</button></section>');
+ (b.packages||[{}]).forEach(function(p){addDuration(d.querySelector('.customPrice'),p)});
+ pricingMode(d.querySelector('.bm'));
  d.insertAdjacentHTML('beforeend','<section class="extras"><h4>Optional add-ons</h4><p class="hint">Customers choose these at checkout. Prices are per item for the whole booking, not per day. Maximum quantity is per booth.</p><div class="extraRows"></div><button type="button" class="g sm" onclick="addExtra(this.parentNode)">+ Add an add-on</button></section>');
  $('#booths').appendChild(d);(b.addons||[]).forEach(function(a){addExtra(d.querySelector('.extras'),a)});
+}
+function addDuration(section,p){
+ p=p||{};var row=document.createElement('div');row.className='packageRow tableOption';
+ row.innerHTML='<label>Duration name<input class="pn" required maxlength="60" placeholder="e.g. 3 days or 1 week" value="'+q(p.name)+'"></label><label>Number of days<input class="pd" required type="number" min="1" max="366" step="1" value="'+q(p.days==null?'':p.days)+'"></label><label>Total price (S$)<input class="pp" required type="number" min="0.01" max="1000000" step="0.01" value="'+q(p.price==null?'':p.price)+'"></label><button type="button" class="g sm">Remove duration</button>';
+ row.querySelector('button').onclick=function(){row.remove()};section.querySelector('.packageRows').appendChild(row);
 }
 function addExtra(section,a){
  a=a||{};var row=document.createElement('div');row.className='extraRow tableOption';
@@ -458,7 +466,8 @@ function collectBooths(){
   var b={name:g.querySelector('.bn').value.trim(),size:g.querySelector('.bs').value.trim()},chairs=g.querySelector('.bc').value;
   if(!b.name||seen.has(b.name.toLowerCase()))throw Error('Each booth option needs a different name.');seen.add(b.name.toLowerCase());
   if(chairs!=='')b.chairs=Number(chairs);
-  if(g.querySelector('.bm').value==='daily')b.daily=Number(g.querySelector('.bd').value);
+  if(g.querySelector('.bm').value==='custom'){b.packages=Array.from(g.querySelectorAll('.packageRow')).map(function(row){return {name:row.querySelector('.pn').value.trim(),days:Number(row.querySelector('.pd').value),price:Number(row.querySelector('.pp').value)}});if(!b.packages.length)throw Error('Add at least one custom duration.');}
+  else if(g.querySelector('.bm').value==='daily')b.daily=Number(g.querySelector('.bd').value);
   else{b.weekend=Number(g.querySelector('.bw').value)||0;b.week=Number(g.querySelector('.bk').value)||0;}
   b.addons=Array.from(g.querySelectorAll('.extraRow')).map(function(row){return {name:row.querySelector('.an').value.trim(),price:Number(row.querySelector('.ap').value),max:Number(row.querySelector('.am').value)}});
   return b;
@@ -489,7 +498,7 @@ async function saveEv(ev){
       for(var file of $(pair[0]).files)added.push({key:await upload(await shrink(file)),kind:pair[1]});
     var booths=collectBooths();
     if(!booths.length)throw new Error("Add at least one booth type so vendors can see the price upfront.");
-    if(booths.some(function(b){return !b.daily&&!b.weekend&&!b.week}))throw new Error("Add a price for each offered table option.");
+    if(booths.some(function(b){return !b.packages&&!b.daily&&!b.weekend&&!b.week}))throw new Error("Add a price for each offered table option.");
     var o=Object.fromEntries(new FormData(f).entries());o.booths=booths;o.images=imgs.concat(added);o.apply=f.elements.apply.checked;
     waitlistFeedback(await api(editing?"events/"+editing:"events",editing?"PUT":"POST",o));
     resetForm();await load();show("events");
@@ -653,6 +662,7 @@ if(PW)api("ping").then(start).catch(function(){sessionStorage.removeItem("pw")})
 </script>
 </body>
 </html>
+
 
 
 
